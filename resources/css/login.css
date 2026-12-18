@@ -191,7 +191,7 @@ body{
 }
 
 .login-card .login-help {
-    margin: 14px 0 0;
+    margin: 14px 0 18px;
     color: var(--text-light);
     font-size: 13px;
     line-height: 1.5;

@@ -1,3 +1,22 @@
+.lk-table {
+    width: 100%;
+    min-width: 1100px;
+    border-collapse: collapse;
+}
+
+.lk-table thead {
+    background: #7FB77E;
+}
+
+.lk-table thead th {
+    background: inherit;
+    color: #2F6B3F;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 18px;
+    text-align: center;
+}
+
 .lk-table th, .lk-table td { 
     white-space: nowrap; 
 }
@@ -54,4 +73,10 @@
     font-variant-numeric: tabular-nums;
     padding: 12px 18px;
     border-bottom: 1px solid #F0F0F0;
+}
+
+@media (max-width: 768px) {
+    .lk-header-actions {
+        width: 100%;
+    }
 }

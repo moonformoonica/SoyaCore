@@ -11,10 +11,6 @@
     --soya-focus: #F7C85C;
 }
 
-html {
-    zoom: 0.9;
-}
-
 :focus-visible {
     outline: 3px solid var(--soya-focus);
     outline-offset: 2px;

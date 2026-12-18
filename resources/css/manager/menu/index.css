@@ -9,24 +9,10 @@ body{
     background:#F7F8FA;
 }
 
-.transaction-page{
-    padding:0 30px 30px;
-    margin-top:-25px;
-}
-
 .menu-header-row{
     display:flex;
     justify-content:space-between;
     align-items:flex-start;
-    margin-bottom:30px;
-}
-
-.menu-header h1{
-    font-size:34px;
-    font-weight:700;
-    color:#212B36;
-    margin:0;
-    line-height:1.2;
 }
 
 .menu-header p{

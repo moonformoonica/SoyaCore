@@ -13,15 +13,10 @@
 .loyalty-manager{
   font-family:'Inter',sans-serif;
   color:var(--lm-ink);
-  padding:1px 30px 30px;
 }
 .loyalty-manager *{box-sizing:border-box;}
 
 .loyalty-manager .page-head{margin-bottom:20px;}
-.loyalty-manager .page-head h1{
-  font-family:'Inter',sans-serif;
-  font-weight:700; font-size:34px; padding:0; color:#212B36;
-}
 .loyalty-manager .page-head p{margin-top:8px; color:var(--lm-ink-soft); font-size:15px;}
 
 /* ---------- STAT CARDS ---------- */
