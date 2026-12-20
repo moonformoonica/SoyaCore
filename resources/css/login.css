@@ -45,6 +45,9 @@ body{
 
 .left{
     width:50%;
+    min-height:100vh;
+    min-height:100dvh;
+    align-self:stretch;
     background: linear-gradient(
         45deg,
         var(--green-dark) 0%,
@@ -65,9 +68,9 @@ body{
 }
 
 .logo{
-    width:450px;
-    max-width:78vw;
-    max-height:76vh;
+    width:25rem;
+    max-width:72vw;
+    max-height:68vh;
     object-fit:contain;
     display:block;
 
@@ -91,29 +94,34 @@ body{
 
 .right{
     width:50%;
+    min-height:100vh;
+    min-height:100dvh;
     display:flex;
+    flex-direction:column;
     justify-content:center;
     align-items:center;
+    padding:2rem;
     background:white;
 }
 
 .login-card{
-    width:430px;
+    width:100%;
+    max-width:26rem;
     animation:fadeUp .6s ease;
 }
 
 .login-card h1{
-    font-size:32px;
+    font-size:1.75rem;
     font-weight:700;
     color:var(--text);
-    margin-bottom:12px;
+    margin-bottom:.75rem;
 }
 
-.login-card p{
+.login-card > p:not(.login-help):not(.footer-note){
     color:var(--text-light);
-    font-size:15px;
-    line-height:28px;
-    margin-bottom:35px;
+    font-size:.875rem;
+    line-height:1.75rem;
+    margin-bottom:1.5rem;
 }
 
 /* ====================================
@@ -121,23 +129,24 @@ body{
 ==================================== */
 
 .input-group{
-    margin-bottom:22px;
+    margin-bottom:1rem;
 }
 
 .input-group label{
     display:block;
-    margin-bottom:8px;
+    margin-bottom:.5rem;
     font-weight:500;
+    font-size:.875rem;
     color:#333;
 }
 
 .input-group input{
     width:100%;
-    height:52px;
+    height:2.75rem;
     border:1px solid var(--border);
     border-radius:10px;
     padding:0 18px;
-    font-size:15px;
+    font-size:.9375rem;
     transition:.25s;
 }
 
@@ -166,11 +175,11 @@ body{
     transform:translateY(-50%);
     cursor:pointer;
     color:#B7BDC7;
-    font-size:18px;
+    font-size:1.125rem;
     user-select:none;
     transition:.25s;
-    width:40px;
-    height:40px;
+    width:2.5rem;
+    height:2.5rem;
     padding:0;
     border:0;
     border-radius:50%;
@@ -191,9 +200,9 @@ body{
 }
 
 .login-card .login-help {
-    margin: 14px 0 18px;
+    margin: .875rem 0 1.125rem;
     color: var(--text-light);
-    font-size: 13px;
+    font-size: .8125rem;
     line-height: 1.5;
     text-align: center;
 }
@@ -205,12 +214,12 @@ body{
 button{
 
     width:100%;
-    height:54px;
+    height:2.75rem;
     border:none;
     border-radius:10px;
     background:var(--primary);
     color:white;
-    font-size:17px;
+    font-size:.9375rem;
     font-weight:600;
     cursor:pointer;
     transition:.25s;
@@ -222,7 +231,7 @@ button:hover{
 }
 
 button:active{
-    transform:scale(.98);
+    transform:translateY(0);
 }
 
 button:disabled{
@@ -285,9 +294,9 @@ button:disabled{
 }
 
 .login-card .footer-note {
-    margin: 18px 0 0;
+    margin: 1.125rem 0 0;
     color: var(--text-light);
-    font-size: 13px;
+    font-size: .8125rem;
     line-height: 1.5;
     text-align: center;
 }
@@ -324,18 +333,18 @@ button:disabled{
     }
 
     .login-card{
-        width:90%;
-        max-width:420px;
+        width:100%;
+        max-width:26rem;
     }
 }
 
 @media(max-width:576px){
 
     .login-card h1{
-        font-size:32px;
+        font-size:1.75rem;
     }
 
     .login-card{
-        padding:0 18px;
+        padding:0 1.125rem;
     }
 }
