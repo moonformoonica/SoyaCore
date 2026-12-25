@@ -172,6 +172,21 @@ class OrderApiTest extends TestCase
         $this->assertSame('6281234567890', Customer::first()->no_wa);
     }
 
+    public function test_self_order_does_not_replace_existing_customer_name(): void
+    {
+        $customer = Customer::create([
+            'nama' => 'Nama Terdaftar',
+            'no_wa' => '6281234567890',
+        ]);
+
+        $this->postJson('/api/order', $this->payload([
+            'nama' => 'Nama Kiriman',
+            'nomor_wa' => '0812-3456-7890',
+        ]))->assertCreated();
+
+        $this->assertSame('Nama Terdaftar', $customer->fresh()->nama);
+    }
+
     public function test_validasi_kontrak_v1(): void
     {
         // items kosong
