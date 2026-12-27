@@ -31,12 +31,16 @@ class PembatalanService
     {
         $penuh = $items === [];
 
-        $this->pastikanBisaDibatalkan($transaksi, $penuh);
-
         return DB::transaction(function () use ($transaksi, $user, $alasan, $items, $penuh) {
+            // Kunci transaksi sebelum loyalty agar urutan lock seragam dengan LoyaltyService.
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
+
+            $this->pastikanBisaDibatalkan($transaksi, $penuh);
+
             $transaksi->load(['detailTransaksi', 'pembatalan.items']);
 
-            // Kunci saldo loyalty agar pembatalan paralel tidak mengembalikan poin dua kali.
             $loyalty = $this->loyaltyTerkunci($transaksi);
 
             $rincian = $penuh

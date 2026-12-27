@@ -17,11 +17,15 @@ class LoyaltyService
 
     public function earnPoinFor(Transaksi $transaksi): void
     {
-        if ($transaksi->loyalty_applied_at !== null) {
-            return;
-        }
-
         DB::transaction(function () use ($transaksi) {
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
+
+            if ($transaksi->loyalty_applied_at !== null) {
+                return;
+            }
+
             $rupiahPerPoin = PengaturanLoyalty::rupiahPerPoin();
             $poinDidapat = intdiv((int) $transaksi->total, $rupiahPerPoin);
 
@@ -41,20 +45,12 @@ class LoyaltyService
                 'loyalty_applied_at' => now(),
             ])->save();
         });
+
+        $transaksi->refresh();
     }
 
     public function redeemPoin(Transaksi $transaksi, string $kodeRedeem): Transaksi
     {
-        $this->transaksiService->pastikanPending($transaksi);
-
-        if ($transaksi->kode_redeem !== null) {
-            throw new ApiException(
-                'transaksi_sudah_redeem',
-                "Transaksi ini sudah redeem '{$transaksi->kode_redeem}', hanya satu redemption per transaksi. Kalau salah pilih, batalkan transaksi dan buat baru.",
-                409,
-            );
-        }
-
         $item = LoyaltyRedemptionCatalog::find($kodeRedeem);
         if ($item === null) {
             throw new ApiException(
@@ -72,15 +68,29 @@ class LoyaltyService
             );
         }
 
-        if ($transaksi->customer_id === null) {
-            throw new ApiException(
-                'transaksi_tanpa_customer',
-                'Redeem poin butuh customer terdaftar di transaksi ini (tambahkan customer saat membuat transaksi).',
-                422,
-            );
-        }
-
         DB::transaction(function () use ($transaksi, $kodeRedeem, $item) {
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
+
+            $this->transaksiService->pastikanPending($transaksi);
+
+            if ($transaksi->kode_redeem !== null) {
+                throw new ApiException(
+                    'transaksi_sudah_redeem',
+                    "Transaksi ini sudah redeem '{$transaksi->kode_redeem}', hanya satu redemption per transaksi. Kalau salah pilih, batalkan transaksi dan buat baru.",
+                    409,
+                );
+            }
+
+            if ($transaksi->customer_id === null) {
+                throw new ApiException(
+                    'transaksi_tanpa_customer',
+                    'Redeem poin butuh customer terdaftar di transaksi ini (tambahkan customer saat membuat transaksi).',
+                    422,
+                );
+            }
+
             $loyalty = $this->loyaltyTerkunci($transaksi->customer_id);
             $loyalty->hanguskanBilaKedaluwarsa();
 
@@ -143,30 +153,14 @@ class LoyaltyService
             ])->save();
         });
 
-        return $transaksi;
+        return $transaksi->refresh();
     }
 
     // Batalkan redeem pada transaksi pending: kembalikan poin, cabut reward/diskon, reset marker.
     public function batalkanRedeem(Transaksi $transaksi): Transaksi
     {
         DB::transaction(function () use ($transaksi) {
-            $transaksi = Transaksi::query()->findOrFail($transaksi->getKey());
-
-            $this->transaksiService->pastikanPending($transaksi);
-
-            if ($transaksi->kode_redeem === null) {
-                throw new ApiException(
-                    'transaksi_tanpa_redeem',
-                    'Transaksi ini tidak sedang memakai redeem poin, tidak ada yang perlu dibatalkan.',
-                    422,
-                );
-            }
-
-            $poin = (int) $transaksi->poin_ditukar;
-            $loyalty = $transaksi->customer_id !== null && $poin > 0
-                ? $this->loyaltyTerkunci($transaksi->customer_id)
-                : null;
-
+            // Kunci transaksi lebih dulu (urutan sama dengan earnPoinFor & redeemPoin).
             $transaksi = Transaksi::query()
                 ->lockForUpdate()
                 ->findOrFail($transaksi->getKey());
@@ -184,7 +178,7 @@ class LoyaltyService
             $poin = (int) $transaksi->poin_ditukar;
 
             if ($transaksi->customer_id !== null && $poin > 0) {
-                $loyalty ??= $this->loyaltyTerkunci($transaksi->customer_id);
+                $loyalty = $this->loyaltyTerkunci($transaksi->customer_id);
                 $loyalty->poin += $poin;
                 $loyalty->poin_kedaluwarsa_pada = now()->addMonths(Loyalty::BULAN_KEDALUWARSA);
                 $loyalty->save();

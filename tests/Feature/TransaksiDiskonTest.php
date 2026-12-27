@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ApiException;
 use App\Models\Customer;
 use App\Models\Kategori;
 use App\Models\Menu;
+use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\TransaksiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -249,5 +252,24 @@ class TransaksiDiskonTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.status', 'lunas');
+    }
+
+    public function test_terapkan_diskon_dengan_model_usang_setelah_redeem_ditolak_409(): void
+    {
+        $id = $this->buatTransaksi();
+        $this->postJson("/api/transaksi/{$id}/items", ['menu_id' => $this->susu->id, 'qty' => 2])->assertOk();
+
+        $usang = Transaksi::findOrFail($id);
+        Transaksi::whereKey($id)->update(['kode_redeem' => 'diskon_10']);
+
+        try {
+            app(TransaksiService::class)->terapkanDiskon($usang, 'custom_persen', 50);
+            $this->fail('State transaksi terkunci harus menolak diskon manual di atas redeem.');
+        } catch (ApiException $e) {
+            $this->assertSame('diskon_terkunci_redeem', $e->errorCode);
+            $this->assertSame(409, $e->status);
+        }
+
+        $this->assertSame(20000, (int) Transaksi::findOrFail($id)->total);
     }
 }

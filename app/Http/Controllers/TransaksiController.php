@@ -128,10 +128,17 @@ class TransaksiController extends Controller
 
     public function diskon(TerapkanDiskonRequest $request, Transaksi $transaksi): TransaksiResource
     {
-        $this->service->pastikanPending($transaksi);
-
         $data = $request->validated();
-        $this->service->terapkanDiskon($transaksi, $data['tipe'], $data['nilai']);
+
+        $transaksi = DB::transaction(function () use ($transaksi, $data) {
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
+
+            $this->service->pastikanPending($transaksi);
+
+            return $this->service->terapkanDiskon($transaksi, $data['tipe'], $data['nilai']);
+        });
 
         return new TransaksiResource($this->muat($transaksi));
     }
@@ -152,17 +159,21 @@ class TransaksiController extends Controller
 
     public function bayar(BayarRequest $request, Transaksi $transaksi): TransaksiResource
     {
-        $this->service->pastikanPending($transaksi);
+        $transaksi = DB::transaction(function () use ($request, $transaksi) {
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
 
-        if (! $transaksi->detailTransaksi()->exists()) {
-            throw new ApiException(
-                'items_kosong',
-                'Transaksi belum punya item, tambahkan item dulu sebelum pembayaran.',
-                422,
-            );
-        }
+            $this->service->pastikanPending($transaksi);
 
-        DB::transaction(function () use ($request, $transaksi) {
+            if (! $transaksi->detailTransaksi()->exists()) {
+                throw new ApiException(
+                    'items_kosong',
+                    'Transaksi belum punya item, tambahkan item dulu sebelum pembayaran.',
+                    422,
+                );
+            }
+
             $transaksi->update([
                 'metode_bayar' => $request->validated('metode_bayar'),
                 'status' => 'lunas',
@@ -173,6 +184,8 @@ class TransaksiController extends Controller
             $this->loyaltyService->earnPoinFor($transaksi);
             // Proyeksi sinkron agar transaksi langsung muncul di export/dashboard.
             $this->projector->sinkronkan($transaksi->refresh());
+
+            return $transaksi;
         });
 
         return new TransaksiResource($this->muat($transaksi));
