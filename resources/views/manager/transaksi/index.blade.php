@@ -8,12 +8,12 @@
 
 @section('content')
 
-<div class="transaction-page">
+<div class="page-container transaction-page">
 
-    <div class="page-header">
+    <div class="page-header page-heading-row">
 
         <div>
-            <h1>Transaksi</h1>
+            <h1 class="page-title">Transaksi</h1>
             <p>Riwayat seluruh transaksi penjualan GresSOY</p>
         </div>
 

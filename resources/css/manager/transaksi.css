@@ -9,10 +9,6 @@ body{
     background:#f4f8f2;
 }
 
-.transaction-page{
-    padding:30px;
-}
-
 /* ===========================
         HEADER
 =========================== */
@@ -21,7 +17,6 @@ body{
     display:flex;
     justify-content:space-between;
     align-items:flex-start;
-    margin-bottom:30px;
 }
 
 .page-header h1{

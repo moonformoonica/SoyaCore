@@ -10,10 +10,10 @@
 @endpush
 
 @section('content')
-<div class="loyalty-manager">
+<div class="page-container loyalty-manager">
 
-    <div class="page-head">
-        <h1>Loyalty</h1>
+    <div class="page-head page-title-block">
+        <h1 class="page-title">Loyalty</h1>
         {{-- Cadangannya diambil dari konstanta model, bukan teks yang diketik
              ulang di sini. Ejaan yang disalin ke banyak berkas pasti lambat
              laun berbeda: nilai lama di baris ini sempat tertinggal sebagai
