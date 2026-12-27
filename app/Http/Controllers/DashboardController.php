@@ -8,6 +8,7 @@ use App\Services\LaporanQuery;
 use App\Services\LoyaltyService;
 use App\Services\RfmQuery;
 use App\Services\SwitchQuery;
+use App\Support\DashboardCache;
 use App\Support\SegmenTreatment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
@@ -196,7 +197,7 @@ class DashboardController extends Controller
     /** @param array<int, mixed> $parameters */
     private function cached(string $operation, array $parameters, Closure $callback): JsonResponse
     {
-        $key = 'dashboard:v1:'.$operation.':'.hash('sha256', json_encode($parameters, JSON_THROW_ON_ERROR));
+        $key = 'dashboard:v1:'.DashboardCache::generation().':'.$operation.':'.hash('sha256', json_encode($parameters, JSON_THROW_ON_ERROR));
         $payload = Cache::remember($key, now()->addSeconds(15), $callback);
 
         return response()->json($payload);

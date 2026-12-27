@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\InvalidatesDashboardCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -37,6 +38,8 @@ use Illuminate\Support\Collection;
  */
 class Transaksi extends Model
 {
+    use InvalidatesDashboardCache;
+
     protected $table = 'transaksi';
 
     /** @var array<string, string> */
