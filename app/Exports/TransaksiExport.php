@@ -11,9 +11,13 @@ use App\Services\TransaksiHistorisQuery;
 use App\Support\WaktuToko;
 use Illuminate\Support\Carbon;
 use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
 /**
  * Unduhan halaman Transaksi: SATU sheet berisi daftar transaksi yang sedang
@@ -34,12 +38,14 @@ use Maatwebsite\Excel\Concerns\WithTitle;
  * Transaksi, dan rincian per item sudah punya rumahnya sendiri di sheet
  * "Detail Transaksi" milik {@see LaporanExport}.
  */
-class TransaksiExport implements FromArray, WithEvents, WithHeadings, WithTitle
+class TransaksiExport extends DefaultValueBinder implements FromArray, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
 {
     use GayaTabelSoyaCore;
 
     /** Kolom yang memang tidak punya isi pada baris impor CSV lama. */
     private const KOSONG = '—';
+
+    private const KOLOM_NAMA_PELANGGAN = 'E';
 
     /** @var list<array<string, mixed>>|null */
     private ?array $baris = null;
@@ -61,6 +67,17 @@ class TransaksiExport implements FromArray, WithEvents, WithHeadings, WithTitle
     public function title(): string
     {
         return 'Transaksi';
+    }
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        if ($cell->getColumn() === self::KOLOM_NAMA_PELANGGAN && \is_string($value)) {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
     }
 
     /**

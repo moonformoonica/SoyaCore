@@ -47,7 +47,6 @@ class StoreKatalogRedeemRequest extends FormRequest
                 'max:'.KatalogRedeem::POIN_MAX,
             ],
 
-            // ---- khusus voucher diskon ----
             'persen' => ['required_if:tipe,diskon', 'integer', 'min:1', 'max:100'],
             // Plafon potongan wajib. Diskon persen tanpa plafon berarti satu
             // pesanan besar bisa memotong berapa pun, dan itu risiko yang tidak
@@ -55,7 +54,6 @@ class StoreKatalogRedeemRequest extends FormRequest
             'maks_potongan' => ['required_if:tipe,diskon', 'integer', 'min:1'],
             'min_subtotal' => ['nullable', 'integer', 'min:0'],
 
-            // ---- khusus gratis menu ----
             'menu_id' => ['required_if:tipe,gratis_menu', 'integer', Rule::exists(Menu::class, 'id')],
         ];
     }

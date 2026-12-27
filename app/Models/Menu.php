@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\MenuController;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * @property int $id
@@ -38,6 +40,13 @@ class Menu extends Model
         'harga' => 'integer',
         'is_active' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        $lupaKatalog = static fn () => Cache::forget(MenuController::KATALOG_CACHE_KEY);
+        static::saved($lupaKatalog);
+        static::deleted($lupaKatalog);
+    }
 
     public function kategori(): BelongsTo
     {

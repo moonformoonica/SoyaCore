@@ -166,6 +166,10 @@ Seluruh operasi berjalan dalam satu `DB::transaction` dengan `lockForUpdate()` p
 saldo loyalty: tanpa itu, dua pembatalan yang tiba bersamaan bisa sama-sama membaca
 saldo lama dan mengembalikan poin redeem dua kali.
 
+Endpoint `DELETE /api/transaksi/{id}/redeem-poin` juga mengunci dan memuat ulang
+baris transaksi sebelum membaca state redeem. Request berikutnya yang menunggu
+lock akan melihat state terbaru, bukan mengembalikan poin dari model lama.
+
 ---
 
 ## 6. Endpoint

@@ -53,13 +53,18 @@ bukan cuma dipakai merender halaman:
 - **QR menu meja** meng-encode `SOYASCAN_URL`. QR yang dicetak dari sesi
   preview akan mengarah ke alamat lokal Monica selamanya.
 
-**3. Jalankan Vite**
-
-Terminal ketiga:
+**3. Build aset Vite sekali (bukan `npm run dev`)**
 
 ```bash
-npm run dev
+npm run build
 ```
+
+> **Jangan jalankan `npm run dev` selama sesi ngrok.** `npm run dev` membuat
+> berkas `public/hot` (`http://[::1]:5173`), sehingga browser di perangkat lain
+> atau browser yang memblokir mixed content (`http://` di halaman `https://`)
+> gagal memuat CSS/JS — misalnya tombol login mengirim form mentah ke
+> `/api/login` dan menampilkan JSON. `php artisan preview:url` otomatis
+> menghapus `public/hot` agar Laravel memakai aset terkompilasi di `public/build`.
 
 **4. Bagikan link**
 
