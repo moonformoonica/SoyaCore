@@ -18,16 +18,18 @@ FROM php:8.3-apache
 # - gd + zip  -> WAJIB untuk maatwebsite/excel (export .xlsx). Tanpa ini
 #                `composer install` GAGAL dengan error "ext-gd is missing".
 # - libpq-dev -> untuk pdo_pgsql (Supabase/PostgreSQL).
+# - libsqlite3-dev -> untuk pdo_sqlite (database lokal SQLite).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libfreetype6-dev \
         libjpeg62-turbo-dev \
         libpng-dev \
         libzip-dev \
         libpq-dev \
+        libsqlite3-dev \
         unzip \
         git \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" gd zip pdo_pgsql bcmath opcache \
+    && docker-php-ext-install -j"$(nproc)" gd zip pdo_pgsql pdo_sqlite bcmath opcache \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Laravel butuh mod_rewrite untuk pretty URL (public/.htaccess).
