@@ -13,28 +13,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/**
- * Manajemen akun kasir oleh manager.
- *
- * HAPUS HANYA UNTUK AKUN YANG BELUM PUNYA RIWAYAT. Akun kasir dirujuk
- * `transaksi.dibayar_oleh`, `transaksi.user_id`, `pembatalan.user_id`, dan
- * `laporan_transaksi.kasir_user_id`. Menghapus akun yang pernah bertransaksi
- * membuat laporan bulan-bulan sebelumnya kehilangan atribusi: omzet yang
- * tadinya atas nama seseorang berubah jadi "— (tanpa akun)" surut ke belakang,
- * dan angka yang sudah pernah dicetak tidak bisa lagi direproduksi.
- *
- * Jadi dua jalan yang berbeda, dan bedanya bukan selera:
- *
- * - Akun salah buat, salah ketik, atau dibuat untuk mencoba dan belum pernah
- *   dipakai bertransaksi: BOLEH dihapus permanen. Tidak ada laporan yang
- *   menunjuk ke sana, jadi tidak ada yang rusak.
- * - Kasir yang sudah pernah menutup pembayaran lalu berhenti kerja:
- *   DINONAKTIFKAN (`is_active = false`). Tidak bisa login lagi, riwayat
- *   penjualannya tetap utuh dan tetap bernama.
- *
- * `bisa_dihapus` ikut dikirim di daftar akun supaya tombolnya bisa dimatikan
- * lebih dulu, bukan baru ditolak setelah manager menekannya.
- */
+/** Manajemen akun kasir oleh manager. Akun yang sudah punya riwayat hanya boleh dinonaktifkan. */
 class UserController extends Controller
 {
     public function index(): JsonResponse
@@ -54,11 +33,7 @@ class UserController extends Controller
     {
         $data = $request->validated();
 
-        // Default `true` sebenarnya sudah ada di kolomnya, tapi hanya di level
-        // database, model hasil `create()` tidak ikut mengetahuinya, jadi
-        // tanpa baris ini response akun baru berisi `is_active: null` dan
-        // halaman akun merendernya seolah kasirnya nonaktif.
-        $data['is_active'] ??= true;
+        $data['is_active'] ??= true; // default DB tidak ter-hydrate di instance hasil create()
 
         $user = User::create($data); // password di-hash oleh cast 'hashed'
 
@@ -74,10 +49,7 @@ class UserController extends Controller
 
         $user->update($data);
 
-        // Sanctum tidak ikut memeriksa `is_active` di tiap request; pengecekan
-        // itu hanya ada di login. Tanpa mencabut tokennya, kasir yang baru
-        // dinonaktifkan tetap bisa memakai aplikasi sampai tokennya kedaluwarsa
-        // sendiri, yang justru saat itulah dia paling tidak boleh bisa.
+        // Sanctum tidak cek `is_active` tiap request; cabut semua token saat dinonaktifkan.
         if (array_key_exists('is_active', $data) && ! $data['is_active']) {
             $user->tokens()->delete();
         }
@@ -89,9 +61,6 @@ class UserController extends Controller
     {
         $user->update(['password' => $request->validated()['password_baru']]);
 
-        // Password lama sudah tidak berlaku, jadi sesi yang masih memakainya
-        // ikut ditutup. Termasuk perangkat yang mungkin justru jadi alasan
-        // password ini di-reset.
         $user->tokens()->delete();
 
         return response()->json([
@@ -99,10 +68,6 @@ class UserController extends Controller
         ]);
     }
 
-    /**
-     * Hapus permanen. Hanya untuk akun yang belum pernah menyentuh transaksi
-     * apa pun; sisanya diarahkan ke nonaktifkan. Alasannya di docblock class.
-     */
     public function destroy(Request $request, User $user): JsonResponse
     {
         if ($request->user()->id === $user->id) {
@@ -113,9 +78,6 @@ class UserController extends Controller
             );
         }
 
-        // Manager aktif terakhir dijaga dengan alasan yang sama seperti pada
-        // nonaktifkan: menghapusnya mengunci seluruh pengelolaan toko, dan
-        // pemulihannya menuntut akses database langsung.
         $this->pastikanMasihAdaManagerAktif($user, ['is_active' => false]);
 
         if ($this->punyaRiwayat($user)) {
@@ -135,13 +97,6 @@ class UserController extends Controller
         return response()->json(['message' => "Akun {$nama} dihapus permanen."]);
     }
 
-    /**
-     * Apakah akun ini sudah menyentuh data yang dibaca laporan.
-     *
-     * Keempat kolom diperiksa semuanya, bukan `transaksi` saja: kasir bisa
-     * belum pernah menutup pembayaran tapi sudah pernah MEMPROSES pembatalan,
-     * dan laporan pembatalan tetap menyebut namanya.
-     */
     private function punyaRiwayat(User $user): bool
     {
         return Transaksi::where('dibayar_oleh', $user->id)->exists()
@@ -150,14 +105,7 @@ class UserController extends Controller
             || LaporanTransaksi::where('kasir_user_id', $user->id)->exists();
     }
 
-    /**
-     * Manager tidak boleh menurunkan role atau menonaktifkan akunnya sendiri
-     * lewat halaman ini. Kalau dia manager terakhir, tidak akan ada lagi yang
-     * bisa mengembalikannya, sementara pemulihannya menuntut akses database
-     * langsung yang di lokasi toko tidak tersedia.
-     *
-     * @param  array<string, mixed>  $data
-     */
+    /** @param  array<string, mixed>  $data */
     private function pastikanBukanMenguncidiriSendiri(Request $request, User $user, array $data): void
     {
         if ($request->user()->id !== $user->id) {
@@ -181,14 +129,7 @@ class UserController extends Controller
         }
     }
 
-    /**
-     * Harus selalu tersisa minimal satu manager aktif. Tanpa penjagaan ini,
-     * menonaktifkan atau menurunkan manager terakhir akan mengunci seluruh
-     * pengelolaan toko: menu, pengaturan loyalty, dan laporan semuanya
-     * manager-only.
-     *
-     * @param  array<string, mixed>  $data
-     */
+    /** @param  array<string, mixed>  $data */
     private function pastikanMasihAdaManagerAktif(User $user, array $data): void
     {
         if ($user->role !== 'manager' || ! $user->is_active) {
@@ -217,13 +158,7 @@ class UserController extends Controller
         }
     }
 
-    /**
-     * Bentuk yang sama dengan `AuthController::profil()`, ditambah
-     * `is_active`: halaman manajemen akun perlu membedakan kasir yang masih
-     * kerja dari yang sudah dinonaktifkan. Password tidak pernah ikut.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function profil(User $user): array
     {
         return [

@@ -10,18 +10,6 @@ use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-/**
- * Pola treatment tiap segmen RFM, berdampingan dengan jumlah anggotanya.
- *
- * Sheet `RFM Pelanggan` menjawab "siapa masuk segmen mana". Sheet ini menjawab
- * pertanyaan lanjutannya, "lalu harus diapakan", yang selama ini tidak pernah
- * ikut keluar dari sistem, sehingga hasil segmentasinya berhenti sebagai angka
- * dan tidak pernah jadi tindakan.
- *
- * Jumlah pelanggannya dihitung dari {@see RfmQuery} pada rentang yang sama
- * dengan sheet lain di file ini, jadi porsinya bisa langsung dibandingkan
- * dengan sheet RFM tanpa perlu menghitung ulang.
- */
 class SegmenTreatmentSheet implements FromArray, WithEvents, WithTitle
 {
     use GayaTabelSoyaCore;
@@ -74,10 +62,6 @@ class SegmenTreatmentSheet implements FromArray, WithEvents, WithTitle
                 $s['persen'],
                 $s['karakteristik'],
                 $s['tujuan'],
-                // Digabung jadi satu sel bernomor, bukan satu baris per aksi.
-                // Satu segmen = satu baris membuat kolom jumlah pelanggan dan
-                // persennya tidak berulang, sehingga tidak ada yang keliru
-                // menjumlahkannya.
                 $this->daftarBernomor($s['treatment']),
                 $s['reward_disarankan'],
                 $s['alasan_reward'],

@@ -59,13 +59,6 @@ class PengaturanToko extends Model
         return $nilai === null ? null : substr($nilai, 0, 5);
     }
 
-    /**
-     * URL penuh gambar QRIS, `null` kalau belum diunggah.
-     *
-     * Kolomnya menyimpan path relatif pada disk `public`; URL-nya dibentuk saat
-     * dibaca supaya berpindah domain (staging → produksi) tidak perlu menulis
-     * ulang baris pengaturan.
-     */
     public function qrisUrl(): ?string
     {
         return $this->qris_gambar === null ? null : Storage::disk('public')->url($this->qris_gambar);

@@ -7,31 +7,15 @@ use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Encoder\Encoder;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
-/**
- * QR code untuk scan menu SoyaScan.
- *
- * SVG dibuat lewat simplesoftwareio/simple-qrcode. PNG TIDAK: renderer PNG
- * paket itu bergantung pada ekstensi Imagick, yang tidak terpasang di
- * environment ini dan sering juga tidak ada di container produksi PHP standar.
- * Daripada endpoint-nya gagal 500 tepat saat manager mau mencetak, PNG digambar
- * langsung dari matriks QR memakai GD.
- *
- * Karena itu SVG jadi default: ia tidak butuh ekstensi apa pun dan tetap tajam
- * saat dicetak sebesar apa pun.
- */
+/** Generator QR menu SoyaScan (SVG via simple-qrcode, PNG via GD tanpa Imagick). */
 class QrMenu
 {
-    /** Modul kosong di sekeliling QR. 4 adalah minimum menurut spesifikasi QR. */
     private const QUIET_ZONE = 4;
 
     public const UKURAN_DEFAULT = 512;
 
     public const UKURAN_MAKS = 2048;
 
-    /**
-     * Alamat yang di-encode. Diambil dari config supaya QR yang sudah dicetak
-     * dan ditempel di meja tidak pernah menunjuk ke domain staging.
-     */
     public static function url(): string
     {
         return rtrim((string) config('soyascan.url'), '/');
@@ -45,9 +29,7 @@ class QrMenu
             ->generate(self::url());
     }
 
-    /**
-     * @throws ApiException kalau tidak ada backend gambar yang bisa dipakai
-     */
+    /** @throws ApiException jika ekstensi GD tidak tersedia */
     public static function png(int $ukuran): string
     {
         if (! function_exists('imagecreatetruecolor')) {
@@ -64,8 +46,7 @@ class QrMenu
         $modul = $matriks->getWidth();
         $total = $modul + (2 * self::QUIET_ZONE);
 
-        // Skala dibulatkan ke bawah ke bilangan bulat: QR dengan lebar modul
-        // pecahan menghasilkan tepi kabur yang bikin gagal di-scan.
+        // Skala bilangan bulat agar tepi modul QR tidak kabur.
         $skala = max(1, intdiv($ukuran, $total));
         $sisi = $total * $skala;
 

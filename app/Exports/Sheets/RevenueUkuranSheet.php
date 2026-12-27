@@ -9,34 +9,11 @@ use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-/**
- * Revenue per ukuran, DIKELOMPOKKAN per golongan kemasan.
- *
- * Sebelumnya sheet ini hanya daftar datar semua ukuran terurut revenue, jadi
- * `250ml` bisa berdiri di antara `Reguler` dan `Large`. Pertanyaan yang
- * sebenarnya ingin dijawab manager, "ukuran berapa ml yang paling sering
- * keluar", tidak bisa dibaca dari susunan seperti itu: membandingkan botol
- * dengan cup tidak berarti apa-apa, keduanya kemasan untuk keperluan berbeda.
- *
- * Sekarang tiap golongan berdiri sendiri, isinya terurut jumlah terjual
- * menurun (yang paling sering keluar di baris pertama), dan ditutup subtotal.
- * Kolom `% dari Golongan` membandingkan di dalam golongannya sendiri.
- *
- * Angkanya datang dari {@see LaporanQuery::revenueUkuran()} yang sama dengan
- * dashboard, bukan query terpisah, supaya file Excel dan layar tidak pernah
- * menyebut angka berbeda untuk hal yang sama.
- */
 class RevenueUkuranSheet implements FromArray, WithEvents, WithTitle
 {
     use GayaTabelSoyaCore;
 
-    /**
-     * Nomor baris data yang berisi subtotal, diisi saat {@see self::array()}
-     * menyusun tabelnya. Posisinya tidak bisa diketahui di muka karena jumlah
-     * ukuran per golongan tergantung data yang benar-benar terjual.
-     *
-     * @var list<int>
-     */
+    /** @var list<int> */
     private array $barisSubtotal = [];
 
     public function __construct(
@@ -125,20 +102,13 @@ class RevenueUkuranSheet implements FromArray, WithEvents, WithTitle
                     : 0,
             ];
 
-            // Nomor baris DATA (1 = baris pertama sesudah header), sesuai yang
-            // diharapkan GayaTabelSoyaCore::barisTotal().
             $this->barisSubtotal[] = count($rows) - $this->barisHeader();
         }
 
         return $rows;
     }
 
-    /**
-     * Catatan yang menyebut langsung ukuran paling sering keluar tiap golongan.
-     * Ditaruh di kepala sheet supaya terbaca tanpa perlu menelusuri tabelnya.
-     *
-     * @param  list<array<string, mixed>>  $golongan
-     */
+    /** @param  list<array<string, mixed>>  $golongan */
     private function catatanTerlaris(array $golongan): string
     {
         $bagian = [];

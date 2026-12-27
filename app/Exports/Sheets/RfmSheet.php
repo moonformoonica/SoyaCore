@@ -9,13 +9,6 @@ use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-/**
- * Angkanya DIHITUNG lewat {@see RfmQuery}, sumbernya sama persis dengan yang
- * dipakai halaman Laporan. Sebelumnya sheet ini membaca snapshot `laporan_rfm`
- * sementara dashboard sudah dihitung ulang, dan dua tempat yang menjawab
- * pertanyaan sama dengan angka berbeda adalah cara tercepat kehilangan
- * kepercayaan pada laporannya.
- */
 class RfmSheet implements FromArray, WithEvents, WithTitle
 {
     use GayaTabelSoyaCore;

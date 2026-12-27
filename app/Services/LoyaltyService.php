@@ -28,14 +28,9 @@ class LoyaltyService
             if ($transaksi->customer_id !== null) {
                 $loyalty = $this->loyaltyTerkunci($transaksi->customer_id);
 
-                // Dinolkan dulu kalau sudah lewat masa berlaku, supaya poin
-                // yang seharusnya hangus tidak ikut hidup lagi karena ada
-                // transaksi baru.
                 $loyalty->hanguskanBilaKedaluwarsa();
 
                 $loyalty->poin += $poinDidapat;
-                // Jam kedaluwarsa di-reset tiap transaksi: yang masih belanja
-                // tidak pernah kehilangan poin.
                 $loyalty->poin_kedaluwarsa_pada = now()->addMonths(Loyalty::BULAN_KEDALUWARSA);
                 $loyalty->save();
             }
@@ -144,8 +139,6 @@ class LoyaltyService
             $transaksi->forceFill([
                 'kode_redeem' => $kodeRedeem,
                 'poin_ditukar' => $item['poin'],
-                // Disimpan supaya recalculateTotals() tetap tahu plafonnya saat
-                // kasir menambah/mengubah item setelah redeem.
                 'maks_potongan' => $item['maks_potongan'],
             ])->save();
         });
@@ -153,41 +146,12 @@ class LoyaltyService
         return $transaksi;
     }
 
-    /**
-     * Membatalkan redeem pada pesanan yang BELUM dibayar.
-     *
-     * Sampai sekarang satu-satunya jalan keluar dari salah pilih reward adalah
-     * membatalkan seluruh transaksi lalu menyusunnya lagi dari nol, persis yang
-     * disarankan pesan error `transaksi_sudah_redeem`. Itu memaksa kasir
-     * mengetik ulang seluruh pesanan di depan pelanggan hanya karena salah
-     * menekan satu tombol reward.
-     *
-     * MENGEMBALIKAN KEADAAN KE SEBELUM REDEEM, tiga hal sekaligus, dan
-     * ketiganya harus jadi satu kesatuan:
-     *
-     * 1. Poin pelanggan dikembalikan utuh. Poin redeem terpotong sejak reward
-     *    dipilih, walau pesanannya masih pending, jadi membatalkan tanpa
-     *    mengembalikannya membuat pelanggan kehilangan poin tanpa mendapat apa
-     *    pun.
-     * 2. Hadiahnya dicabut: item reward dihapus untuk `gratis_menu`, potongan
-     *    dinolkan untuk `diskon`. Kalau tidak, pelanggan tetap membawa
-     *    hadiahnya sementara poinnya sudah kembali, dan tokonya yang rugi.
-     * 3. `kode_redeem`, `poin_ditukar`, dan `maks_potongan` dikosongkan,
-     *    sehingga transaksinya bebas dipakai redeem lain atau diskon manual.
-     *
-     * Masa berlaku poin ikut diperpanjang, alasan yang sama dengan
-     * {@see PembatalanService::kembalikanPoinRedeem()}: poin yang kembali
-     * karena koreksi tidak boleh langsung hangus gara-gara jam kedaluwarsa lama
-     * masih menempel.
-     */
+    // Batalkan redeem pada transaksi pending: kembalikan poin, cabut reward/diskon, reset marker.
     public function batalkanRedeem(Transaksi $transaksi): Transaksi
     {
         DB::transaction(function () use ($transaksi) {
             $transaksi = Transaksi::query()->findOrFail($transaksi->getKey());
 
-            // Sesudah dibayar, pembatalannya bukan urusan endpoint ini lagi:
-            // poin earn sudah diberikan dan laporan sudah diproyeksikan, jadi
-            // jalurnya lewat pembatalan/koreksi pesanan yang mencatat dokumennya.
             $this->transaksiService->pastikanPending($transaksi);
 
             if ($transaksi->kode_redeem === null) {
@@ -228,18 +192,13 @@ class LoyaltyService
 
             $transaksi->detailTransaksi()->where('is_reward', true)->delete();
 
-            // Dikosongkan SEBELUM menghitung ulang total: `recalculateTotals()`
-            // membaca `maks_potongan` transaksi, dan plafon reward yang sudah
-            // digugurkan tidak boleh ikut menentukan potongan berikutnya.
+            // Reset sebelum recalculateTotals() agar plafon lama dan diskon_persen tidak ikut terbawa.
             $transaksi->forceFill([
                 'kode_redeem' => null,
                 'poin_ditukar' => 0,
                 'maks_potongan' => null,
             ])->save();
 
-            // Potongan dari voucher diskon dinolkan di seluruh item. Tanpa ini
-            // `recalculateTotals()` justru mempertahankannya: ia menurunkan
-            // ulang diskon dari `diskon_persen` yang masih menempel di item.
             $transaksi->detailTransaksi()->update(['diskon_persen' => 0, 'diskon_nilai' => 0]);
 
             $this->transaksiService->recalculateTotals($transaksi);
@@ -255,15 +214,7 @@ class LoyaltyService
         return Loyalty::where('customer_id', $customerId)->lockForUpdate()->first();
     }
 
-    /**
-     * Harga reguler menu reward menurut database, dipakai halaman pengaturan
-     * untuk menghitung Rp/poin efektif item gratis_menu. Diambil live dengan
-     * pencarian yang sama seperti saat redeem, jadi angka yang dilihat manager
-     * tidak pernah beda dengan yang benar-benar diberikan ke pelanggan.
-     * Null = menunya tidak ada/nonaktif di database.
-     *
-     * @param  array<string, mixed>  $item
-     */
+    /** @param  array<string, mixed>  $item */
     public function hargaMenuGratis(array $item): ?int
     {
         $menu = $this->cariMenuGratis($item);
@@ -271,26 +222,7 @@ class LoyaltyService
         return $menu === null ? null : (int) $menu->harga;
     }
 
-    /**
-     * Jumlah transaksi yang menukarkan reward dalam sebuah rentang.
-     *
-     * DIHITUNG DI SINI, BUKAN DI BROWSER. Kartu "Reward ditukar bulan ini"
-     * sebelumnya menjumlahkannya dari `GET /api/transaksi?status=lunas&per_page=200`
-     * lalu menyaring tanggalnya di JavaScript. Tiga hal yang lolos dari cara itu:
-     *
-     * 1. `status=lunas` membuang transaksi `batal_sebagian`. Pesanan yang
-     *    itemnya dibatalkan sebagian TAPI rewardnya tetap dipakai poinnya sudah
-     *    benar-benar terpotong, jadi penukarannya nyata dan harus terhitung.
-     * 2. `per_page` dipagari 200 baris. Daftar transaksi menggabungkan ratusan
-     *    baris impor CSV, jadi begitu penukaran tergeser keluar halaman pertama
-     *    ia hilang dari hitungan tanpa gejala apa pun.
-     * 3. Batas bulannya memakai jam browser. Seluruh angka lain di aplikasi ini
-     *    memotong hari menurut WIB, dan dua definisi "bulan ini" di satu layar
-     *    tidak akan pernah bisa dijelaskan.
-     *
-     * Transaksi yang dibatalkan PENUH tidak dihitung: poin redeem-nya sudah
-     * dikembalikan utuh ke pelanggan, jadi penukarannya tidak pernah jadi.
-     */
+    // Termasuk `batal_sebagian` (reward tetap dipakai); kecualikan `batal` (poin dikembalikan).
     public function rewardDitukar(?string $mulai, ?string $selesai): int
     {
         $query = Transaksi::query()

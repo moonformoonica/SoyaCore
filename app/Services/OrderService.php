@@ -33,8 +33,6 @@ class OrderService
                 ['nama' => $data['nama']],
             );
 
-            // Pelanggan yang mendaftar lewat SoyaScan sama barunya dengan yang
-            // didaftarkan kasir, jadi bonus pendaftarannya lewat jalur yang sama.
             Loyalty::bukaUntuk($customer);
 
             $total = 0;
@@ -44,10 +42,7 @@ class OrderService
 
             $transaksi = Transaksi::create([
                 'customer_id' => $customer->id,
-                // Tidak ada kasir pembuat: pesanan disusun sendiri oleh
-                // pelanggan. `dibayar_oleh` yang nanti terisi saat kasir
-                // menerimanya di konter.
-                'user_id' => null,
+                'user_id' => null, // self-order; dibayar_oleh diisi kasir saat pembayaran
                 'sumber' => 'self_order',
                 'kode_pesanan' => KodePesanan::berikutnya(),
                 'total' => $total,

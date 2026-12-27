@@ -51,15 +51,6 @@ class PengaturanLoyaltyController extends Controller
         ]);
     }
 
-    /**
-     * Reward baru buatan manager.
-     *
-     * Sampai sekarang delapan jenis di {@see LoyaltyRedemptionCatalog::defaults()}
-     * adalah semuanya yang pernah bisa ada, dan menambah satu reward promo
-     * berarti menunggu deploy. Barisnya disimpan lengkap (label, tipe, dan
-     * struktur hadiahnya), bukan sebagai override, karena tidak ada definisi di
-     * kode yang bisa ditimpanya.
-     */
     public function storeKatalog(StoreKatalogRedeemRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -67,13 +58,7 @@ class PengaturanLoyaltyController extends Controller
 
         $menu = $diskon ? null : Menu::with('kategori')->find($data['menu_id']);
 
-        // DUA PAGAR YANG MENUTUP CELAH SAMA: reward yang tersimpan rapi tapi
-        // gagal justru saat pelanggan menukarkannya di depan kasir.
-        // LoyaltyService::cariMenuGratis() mencari hadiah dengan syarat
-        // `is_active = true` DAN nama kategorinya cocok, jadi menu yang tidak
-        // memenuhi keduanya tidak akan pernah bisa jadi hadiah. Dropdown di
-        // halaman Loyalty sudah menyaringnya, tapi pagarnya tetap di sini juga:
-        // yang menentukan boleh atau tidak bukan tampilan.
+        // Harus aktif & berkategori agar cocok dengan LoyaltyService::cariMenuGratis().
         if (! $diskon && $menu?->kategori === null) {
             throw new ApiException(
                 'menu_tanpa_kategori',
@@ -114,20 +99,6 @@ class PengaturanLoyaltyController extends Controller
         ], 201);
     }
 
-    /**
-     * Hapus permanen reward buatan manager.
-     *
-     * DUA PENOLAKAN YANG SENGAJA BERBEDA PESANNYA:
-     *
-     * 1. Reward bawaan tidak bisa dihapus. Logika redeem-nya ada di PHP dan
-     *    tidak ikut hilang bersama barisnya, jadi "menghapus" cuma akan
-     *    memunculkannya lagi dengan setelan bawaan pada request berikutnya.
-     *    Yang dimaksud manager hampir selalu menonaktifkan.
-     * 2. Reward yang pernah ditukarkan tidak bisa dihapus. `transaksi.kode_redeem`
-     *    menyimpan kodenya, dan menghapus definisinya membuat riwayat penukaran
-     *    lama kehilangan artinya tanpa error apa pun. Diarahkan ke nonaktifkan,
-     *    aturan yang sama dengan akun kasir yang sudah punya transaksi.
-     */
     public function destroyKatalog(string $kode): JsonResponse
     {
         if (LoyaltyRedemptionCatalog::bawaan($kode)) {
@@ -172,8 +143,6 @@ class PengaturanLoyaltyController extends Controller
 
         $data = $request->validated();
 
-        // Plafon potongan cuma punya arti di voucher diskon. Menolaknya di sini
-        // lebih jujur daripada menyimpan angka yang tidak pernah dibaca.
         if (array_key_exists('maks_potongan', $data) && $item['tipe'] !== 'diskon') {
             throw new ApiException(
                 'maks_potongan_tidak_berlaku',
@@ -184,8 +153,7 @@ class PengaturanLoyaltyController extends Controller
 
         $baris = KatalogRedeem::firstOrNew(['kode' => $kode]);
 
-        // Null dipertahankan sebagai null: kolom yang tidak pernah disetel
-        // manager tetap "ikut nilai bawaan", bukan disalin jadi angka mati.
+        // Pertahankan null agar kolom yang tidak disetel manager tetap mengikuti nilai bawaan.
         $baris->fill([
             'poin' => $data['poin'] ?? $baris->poin ?? $item['poin_default'],
             'is_active' => $data['is_active'] ?? $baris->is_active ?? true,
@@ -201,14 +169,6 @@ class PengaturanLoyaltyController extends Controller
         ]);
     }
 
-    /**
-     * Kode dibuat dari labelnya, tidak diketik manager.
-     *
-     * Kode ikut tersimpan di `transaksi.kode_redeem` dan terbaca di riwayat,
-     * jadi lebih baik diturunkan dari nama yang sudah dia tulis daripada jadi
-     * satu isian lagi yang harus dipikirkan dan bisa bentrok. Akhiran angka
-     * dipakai kalau namanya menghasilkan kode yang sudah ada.
-     */
     private function kodeUnik(string $label): string
     {
         $dasar = Str::slug($label, '_') ?: 'reward';
@@ -226,15 +186,7 @@ class PengaturanLoyaltyController extends Controller
         return $dasar.'_'.$urutan;
     }
 
-    /**
-     * Ejaan ukuran yang diterima saat mencari menu hadiah, urut preferensi.
-     *
-     * "Reguler" dan "Regular" dianggap ejaan yang sama, mengikuti katalog
-     * bawaan. Data menu memakai keduanya, dan reward yang cuma menerima satu
-     * ejaan akan gagal ditukarkan pada menu yang mengeja versi satunya.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function ejaanUkuran(string $ukuran): array
     {
         $alias = match (mb_strtolower($ukuran)) {
@@ -281,8 +233,6 @@ class PengaturanLoyaltyController extends Controller
             'kode' => $item['kode'],
             'label' => $item['label'],
             'tipe' => $item['tipe'],
-            // Frontend memakainya untuk memutuskan tombol Hapus: reward bawaan
-            // hanya bisa dinonaktifkan, yang kustom boleh dihapus permanen.
             'bawaan' => $item['bawaan'],
             'ukuran' => $item['tipe'] === 'gratis_menu' ? array_values($item['ukuran']) : null,
             'poin' => $item['poin'],
@@ -298,18 +248,7 @@ class PengaturanLoyaltyController extends Controller
         ];
     }
 
-    /**
-     * Rupiah maksimal yang didapat pelanggan per 1 poin yang dibayarkan.
-     *
-     * Ini kolom cek manager: acuannya nilai 1 poin = Rp 50, jadi angka DI ATAS
-     * 50 berarti reward kemurahan (pelanggan dapat lebih banyak daripada
-     * rupiah yang dia kumpulkan untuk membelinya). Nilai reward diambil dari
-     * plafon potongan untuk voucher diskon, dan dari harga menu live untuk
-     * reward gratis minuman, bukan angka hardcode, supaya naiknya harga menu
-     * langsung terlihat di sini.
-     *
-     * @param  array<string, mixed>  $item
-     */
+    /** @param  array<string, mixed>  $item */
     private function rupiahPerPoinEfektif(array $item): ?float
     {
         $poin = (int) $item['poin'];

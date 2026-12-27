@@ -6,13 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     *
-     * Sesuai ERD revisi: nomor_meja, sumber, platform, diskon_persen,
-     * diskon_nilai, dan catatan disimpan di level item (per baris) di sini,
-     * bukan di tabel transaksi.
-     */
     public function up(): void
     {
         Schema::create('detail_transaksi', function (Blueprint $table) {

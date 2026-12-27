@@ -7,51 +7,13 @@ use App\Support\GolonganUkuran;
 use Illuminate\Support\Carbon;
 
 /**
- * Rekomendasi switch/upsell ukuran, DIHITUNG dari `laporan_transaksi`, bukan
- * dibaca dari snapshot `laporan_switch`.
- *
- * Alasannya sama seperti {@see RfmQuery}: `laporan_transaksi` sudah memuat CSV
- * historis Juni-Juli DAN proyeksi transaksi POS yang ditulis sinkron begitu
- * kasir menandai lunas, jadi hasilnya otomatis historis sekaligus ikut bergerak
- * saat ada transaksi baru selesai.
- *
- * KHUSUS MINUMAN. Dessert dan cookies (`ukuran` kosong, golongan `lainnya`)
- * dikeluarkan dari seluruh hitungan. Rekomendasinya soal naik ukuran gelas ke
- * botol, dan sepotong cookies tidak punya padanan ukuran, jadi memasukkannya
- * cuma menggelembungkan "qty per kunjungan" pelanggan yang gemar dessert lalu
- * menyarankan botol 1 liter kepada orang yang tidak pernah membeli minuman.
- *
- * ATURAN, hasil rekayasa balik dari snapshot Kamila:
- *
- * - Hanya pelanggan yang BELUM PERNAH membeli botol yang masuk daftar. Yang
- *   sudah beralih ke botol tidak perlu ditawari beralih lagi.
- * - Ukuran dominannya (Reguler atau Large) minimal 3 pcs, supaya sarannya
- *   berdasar kebiasaan, bukan satu dua pembelian.
- * - Dari situ: yang tiap datang membeli banyak (>= 2 pcs per kunjungan)
- *   diarahkan ke botol 1L, sisanya dinaikkan satu tingkat, Reguler ke Large
- *   dan Large ke botol 500ml.
- *
- * BEDANYA DENGAN SNAPSHOT LAMA, dan ini disengaja. Diuji terhadap 35 baris
- * `laporan_switch`: SELURUH 35 pelanggan itu tetap muncul, dengan
- * `beli_reguler`, `beli_large`, `beli_botol`, `total_transaksi`, dan
- * `total_belanja` yang cocok 100%. Dua hal tetap berbeda dan tidak bisa
- * disamakan dari data yang ada:
- *
- * 1. Daftarnya jadi lebih panjang (55, bukan 35). Aturan di atas diterapkan
- *    rata ke semua pelanggan, sementara 35 baris snapshot adalah pilihan
- *    tangan: ada pelanggan berprofil identik yang satu masuk dan satu tidak
- *    (mis. Anggi reg=3 trx=3 masuk, Tata reg=3 trx=3 tidak). Tidak ada aturan
- *    yang bisa memisahkan keduanya, jadi yang dipakai aturan yang konsisten.
- * 2. `qty_per_kunjungan` dan `rasa_favorit` meleset di beberapa baris karena
- *    snapshot dihitung pipeline spreadsheet terpisah dengan pembulatan dan
- *    sumber kolom yang tidak ikut terbawa saat impor.
+ * Rekomendasi upsell ukuran khusus minuman, dihitung live dari `laporan_transaksi`.
+ * Hanya pelanggan yang belum pernah beli botol dengan ukuran dominan >= 3 pcs.
  */
 class SwitchQuery
 {
-    /** Minimal pcs pada ukuran dominan sebelum seorang pelanggan disarankan. */
     private const MIN_PCS = 3;
 
-    /** Ambang "beli banyak sekaligus", dalam pcs per kunjungan. */
     private const AMBANG_BORONG = 2.0;
 
     private const REKOMENDASI = [
@@ -61,16 +23,9 @@ class SwitchQuery
         'borong_large' => 'Tawarkan Botol 1L, volume belanjanya sudah besar tiap kunjungan',
     ];
 
-    /**
-     * Jendela tanggalnya lewat {@see LaporanQuery::base()}, definisi yang sama
-     * dipakai seluruh agregasi lain di halaman Laporan.
-     */
     public function __construct(private readonly LaporanQuery $laporan) {}
 
-    /**
-     * @param  ?string  $start  Batas rentang, `null` = tidak dibatasi di sisi itu.
-     * @return list<array<string, mixed>> Terurut total belanja menurun lalu nama.
-     */
+    /** @return list<array<string, mixed>> */
     public function semua(?string $start = null, ?string $end = null): array
     {
         $hasil = [];
@@ -80,7 +35,6 @@ class SwitchQuery
             $large = $b['large'];
             $botol = $b['botol'];
 
-            // Sudah pernah botol, atau kebiasaannya belum cukup terbentuk.
             if ($botol > 0 || max($reguler, $large) < self::MIN_PCS) {
                 continue;
             }
@@ -121,11 +75,7 @@ class SwitchQuery
         };
     }
 
-    /**
-     * Satu baris per pelanggan, khusus baris minuman.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function agregat(?string $start, ?string $end): array
     {
         $baris = [];
@@ -169,10 +119,6 @@ class SwitchQuery
             $baris[$nama]['belanja'] += (int) $row->total;
             $baris[$nama]['transaksi'][$this->kunciTransaksi((string) $row->kode)] = true;
 
-            // Rasa favorit memakai NAMA PRODUK, bukan kolom `rasa`. Kolom
-            // `rasa` berisi komposisi panjang ("Soya Original Premium + Taro
-            // Premium + Brown Sugar") yang tidak terbaca sebagai nama menu di
-            // tabel rekomendasi.
             $produk = $this->namaMenu((string) $row->nama_produk);
             if ($produk !== '') {
                 $baris[$nama]['rasa'][$produk] = ($baris[$nama]['rasa'][$produk] ?? 0) + $qty;
@@ -182,12 +128,6 @@ class SwitchQuery
         return array_values($baris);
     }
 
-    /**
-     * Nama produk di `laporan_transaksi` ditulis "Soya Choco Maniac", sementara
-     * tabel rekomendasi menampilkan rasanya saja ("Choco Maniac"). Awalan itu
-     * dibuang di sini, bukan di frontend, supaya export Excel dan halaman web
-     * tidak bisa berbeda ejaan.
-     */
     private function namaMenu(string $namaProduk): string
     {
         $bersih = trim($namaProduk);
@@ -204,8 +144,6 @@ class SwitchQuery
             return null;
         }
 
-        // Diurutkan nama saat qty-nya seri, supaya hasilnya tidak berubah-ubah
-        // antar pemanggilan hanya karena urutan baris di database berbeda.
         ksort($hitungan);
         arsort($hitungan);
 
@@ -223,7 +161,6 @@ class SwitchQuery
         return $bagian[0].'-'.($bagian[1] ?? '');
     }
 
-    /** Rentang tanggal data yang dihitung, untuk label periode di UI. */
     public function periode(?string $start = null, ?string $end = null): ?string
     {
         $base = $this->laporan->base($start, $end);

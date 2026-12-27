@@ -19,9 +19,6 @@ class QrMenuRequest extends FormRequest
     {
         return [
             'format' => ['nullable', 'in:svg,png'],
-            // Dibatasi supaya satu request tidak bisa memaksa server menggambar
-            // bitmap raksasa. 2048 px sudah lebih dari cukup untuk dicetak
-            // seukuran tent card meja.
             'ukuran' => ['nullable', 'integer', 'min:64', 'max:'.QrMenu::UKURAN_MAKS],
         ];
     }
@@ -37,14 +34,7 @@ class QrMenuRequest extends FormRequest
         ];
     }
 
-    /**
-     * Default SVG: QR ini akan dicetak, dan SVG tetap tajam di ukuran apa pun.
-     *
-     * TIDAK dinamai `format()`, nama itu sudah dipakai
-     * `Illuminate\Http\Request::format($default = 'html')` untuk content
-     * negotiation, dan menimpanya dengan signature berbeda adalah fatal error
-     * saat class-nya di-load.
-     */
+    // Bukan `format()` karena bentrok dengan Illuminate\Http\Request::format().
     public function formatGambar(): string
     {
         return $this->validated()['format'] ?? 'svg';

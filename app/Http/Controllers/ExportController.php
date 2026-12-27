@@ -19,16 +19,6 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-/**
- * Tiga unduhan Excel, satu per halaman yang punya tombol Unduh.
- *
- * ISI FILE MENGIKUTI HALAMAN ASALNYA, bukan satu file serba-ada untuk
- * ketiganya. Manager menekan Unduh sambil menatap satu tabel tertentu, dan
- * file yang berisi tujuh sheet lain memaksa dia mencari lagi tabel yang tadi
- * sudah ada di depan matanya. Nama filenya pun menyebut kategorinya, sehingga
- * tiga unduhan yang berdampingan di folder Downloads bisa dibedakan tanpa
- * dibuka satu per satu.
- */
 class ExportController extends Controller
 {
     public function __construct(
@@ -36,10 +26,6 @@ class ExportController extends Controller
         private readonly RekapKasirHarian $rekapKasir,
     ) {}
 
-    /**
-     * Halaman Laporan: seluruh sheet analisis (ringkasan, rekap kasir, detail
-     * transaksi, revenue per ukuran, time series, RFM, switch).
-     */
     public function export(LaporanRequest $request): BinaryFileResponse
     {
         [$start, $end] = $this->query->resolveWindow($request->startInput(), $request->endInput());
@@ -55,17 +41,10 @@ class ExportController extends Controller
             'Laporan',
             $start,
             $end,
-            // Nama kasir masuk ke nama file supaya beberapa export yang
-            // di-download berurutan tidak saling menimpa di folder Downloads,
-            // dan masih bisa dibedakan seminggu kemudian.
             $kasirNama === null ? null : Str::slug($kasirNama, '_'),
         ));
     }
 
-    /**
-     * Halaman Laporan Kasir: hanya tabel perbandingan antar akun kasir,
-     * mengikuti rentang tanggal yang sedang dipasang di layar.
-     */
     public function kasir(LaporanKasirRequest $request, LaporanKasirQuery $query): BinaryFileResponse
     {
         [$mulai, $selesai] = $request->rentang();
@@ -76,10 +55,6 @@ class ExportController extends Controller
         return Excel::download($export, NamaFileLaporan::susun('Laporan Kasir', $mulaiFile, $selesaiFile));
     }
 
-    /**
-     * Halaman Transaksi: daftar transaksi hasil filter yang sedang aktif,
-     * seluruh barisnya, bukan cuma halaman yang sedang dibuka.
-     */
     public function transaksi(
         IndexTransaksiRequest $request,
         DaftarTransaksiQuery $daftar,
