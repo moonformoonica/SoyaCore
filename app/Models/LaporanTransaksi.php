@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\InvalidatesDashboardCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -27,6 +28,8 @@ use Illuminate\Support\Carbon;
  */
 class LaporanTransaksi extends Model
 {
+    use InvalidatesDashboardCache;
+
     protected $table = 'laporan_transaksi';
 
     protected $fillable = [
