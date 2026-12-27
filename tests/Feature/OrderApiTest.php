@@ -144,10 +144,7 @@ class OrderApiTest extends TestCase
         $this->postJson('/api/order', $this->payload())->assertJsonPath('kode_pesanan', '#A00');
         $this->postJson('/api/order', $this->payload())->assertJsonPath('kode_pesanan', '#A01');
 
-        // Transaksi tengah dihapus, jadi jumlah barisnya turun. Generator yang
-        // cuma menghitung baris akan memberikan #A01 lagi ke pesanan
-        // berikutnya, dan dua pesanan berbeda berbagi satu kode dalam minggu
-        // yang sama.
+        // Deleting an issued code must not make it available again.
         $dihapus = Transaksi::where('kode_pesanan', '#A00')->firstOrFail();
         $dihapus->detailTransaksi()->delete();
         $dihapus->delete();

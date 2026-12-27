@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
 use App\Models\Kategori;
 use App\Models\LaporanTransaksi;
 use App\Models\Menu;
@@ -11,6 +12,7 @@ use App\Support\WaktuToko;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
@@ -200,6 +202,33 @@ class ExportPerHalamanTest extends TestCase
         $this->assertSame(2, (int) $baris[1][11]);      // jumlah item
         $this->assertSame('Tunai', $baris[1][14]);
         $this->assertSame('Selesai', $baris[1][15]);
+    }
+
+    public function test_nama_pelanggan_dengan_prefiks_formula_diekspor_sebagai_teks(): void
+    {
+        $customer = Customer::create([
+            'nama' => '=1+1',
+            'no_wa' => '6281234567890',
+        ]);
+        $id = $this->transaksiLunas();
+        Transaksi::findOrFail($id)->update(['customer_id' => $customer->id]);
+
+        Sanctum::actingAs($this->manager());
+        $isi = $this->get('/api/laporan/transaksi/export')->assertOk()->streamedContent();
+
+        $tmp = tempnam(sys_get_temp_dir(), 'soyacore_');
+        $xlsx = $tmp.'.xlsx';
+
+        try {
+            file_put_contents($xlsx, $isi);
+            $sheet = IOFactory::load($xlsx)->getSheetByName('Transaksi');
+
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('E2')->getDataType());
+            $this->assertSame('=1+1', $sheet->getCell('E2')->getValue());
+        } finally {
+            @unlink($xlsx);
+            @unlink($tmp);
+        }
     }
 
     public function test_export_transaksi_mengikuti_filter_status(): void

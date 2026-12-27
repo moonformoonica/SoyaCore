@@ -10,6 +10,7 @@ use App\Services\RfmQuery;
 use App\Services\SwitchQuery;
 use App\Support\SegmenTreatment;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 
 class DashboardController extends Controller
 {
@@ -23,12 +24,14 @@ class DashboardController extends Controller
 
     public function meta(): JsonResponse
     {
-        [$min, $max] = $this->query->resolveWindow(null, null);
+        $batas = LaporanTransaksi::query()
+            ->selectRaw('MIN(tanggal) as min_tgl, MAX(tanggal) as max_tgl, COUNT(*) as total_baris')
+            ->first();
 
         return response()->json([
-            'tanggal_min' => $min,
-            'tanggal_max' => $max,
-            'total_baris' => LaporanTransaksi::count(),
+            'tanggal_min' => $batas?->min_tgl ? Carbon::parse($batas->min_tgl)->toDateString() : null,
+            'tanggal_max' => $batas?->max_tgl ? Carbon::parse($batas->max_tgl)->toDateString() : null,
+            'total_baris' => (int) ($batas?->total_baris ?? 0),
             'ukuran' => LaporanTransaksi::query()->whereNotNull('ukuran')->distinct()->orderBy('ukuran')->pluck('ukuran'),
             'platform' => LaporanTransaksi::query()->whereNotNull('platform')->distinct()->orderBy('platform')->pluck('platform'),
             // Daftar tetap dari RfmQuery, bukan `distinct` dari tabel snapshot.

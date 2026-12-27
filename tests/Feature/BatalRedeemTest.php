@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ApiException;
 use App\Models\Customer;
 use App\Models\Kategori;
 use App\Models\Loyalty;
 use App\Models\Menu;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\LoyaltyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -208,6 +210,27 @@ class BatalRedeemTest extends TestCase
         $this->postJson("/api/transaksi/{$id}/redeem-poin", ['kode_redeem' => 'diskon_10'])->assertOk();
         $this->deleteJson("/api/transaksi/{$id}/redeem-poin")->assertOk();
         $this->deleteJson("/api/transaksi/{$id}/redeem-poin")->assertStatus(422);
+
+        $this->assertSame(1000, (int) $this->loyalty->fresh()->poin);
+    }
+
+    public function test_model_transaksi_usang_tidak_mengembalikan_poin_dua_kali(): void
+    {
+        $id = $this->pesananBudi(2);
+        $this->postJson("/api/transaksi/{$id}/redeem-poin", ['kode_redeem' => 'diskon_10'])->assertOk();
+
+        $transaksiPertama = Transaksi::findOrFail($id);
+        $transaksiUsang = Transaksi::findOrFail($id);
+        $service = app(LoyaltyService::class);
+        $service->batalkanRedeem($transaksiPertama);
+
+        try {
+            $service->batalkanRedeem($transaksiUsang);
+            $this->fail('State transaksi terbaru harus menolak pembatalan redeem kedua.');
+        } catch (ApiException $exception) {
+            $this->assertSame('transaksi_tanpa_redeem', $exception->errorCode);
+            $this->assertSame(422, $exception->status);
+        }
 
         $this->assertSame(1000, (int) $this->loyalty->fresh()->poin);
     }
