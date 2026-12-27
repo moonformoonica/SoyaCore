@@ -7,16 +7,18 @@ services:
       - "8080:8000"
     environment:
       APP_ENV: local
-      APP_DEBUG: "true"
-      APP_URL: http://localhost:8080
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      SOYASCAN_URL: ${SOYASCAN_URL:-http://localhost:8080/scan}
       APP_KEY: ${APP_KEY:?Run php artisan key:generate and set APP_KEY in .env}
       PORT: "8000"
-      DB_CONNECTION: pgsql
-      DB_HOST: db
-      DB_PORT: "5432"
-      DB_DATABASE: soyacore
-      DB_USERNAME: soyacore
+      DB_CONNECTION: ${DB_CONNECTION:-pgsql}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_DATABASE: ${DB_DATABASE:-soyacore}
+      DB_USERNAME: ${DB_USERNAME:-soyacore}
       DB_PASSWORD: ${DB_PASSWORD:-soyacore-local}
+      DB_SSLMODE: ${DB_SSLMODE:-prefer}
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
