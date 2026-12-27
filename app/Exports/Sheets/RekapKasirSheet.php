@@ -3,24 +3,12 @@
 namespace App\Exports\Sheets;
 
 use App\Exports\Concerns\GayaTabelSoyaCore;
-use App\Exports\LaporanExport;
 use App\Services\RekapKasirHarian;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-/**
- * Rincian tiap kasir per tanggal, inti permintaan "file Excel harus memuat
- * rincian tiap kasir".
- *
- * Diletakkan tepat setelah `Ringkasan` di {@see LaporanExport}
- * supaya terlihat lebih dulu daripada sheet detail: ini yang dibaca manager,
- * sedangkan `Detail Transaksi` adalah lampirannya.
- *
- * Baris TOTAL per tanggal dan satu TOTAL KESELURUHAN sudah dihitung di
- * {@see RekapKasirHarian}, jadi manager tidak perlu membuat pivot sendiri.
- */
 class RekapKasirSheet implements FromArray, WithEvents, WithHeadings, WithTitle
 {
     use GayaTabelSoyaCore;
@@ -101,12 +89,7 @@ class RekapKasirSheet implements FromArray, WithEvents, WithHeadings, WithTitle
         ], $this->baris());
     }
 
-    /**
-     * Dihitung sekali lalu disimpan: `array()` dan `barisTotal()` sama-sama
-     * memerlukannya, dan rekap ini menyentuh tiga tabel sekaligus.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function baris(): array
     {
         return $this->baris ??= $this->rekap->baris($this->start, $this->end, $this->kasirUserId);

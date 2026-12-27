@@ -5,53 +5,15 @@ namespace App\Support;
 use App\Models\KatalogRedeem;
 
 /**
- * Katalog Redeem Poin (M3 LoyalSeed).
- *
- * Katalog terbentuk dari DUA lapis:
- *
- * 1. defaults(), struktur item: label, tipe, persen, dan mapping menu gratis.
- *    Ini bagian yang menentukan PERILAKU redeem, jadi tetap di kode dan tidak
- *    bisa diketik bebas lewat API.
- * 2. Tabel `katalog_redeem`, override `poin`, `is_active`, `maks_potongan`,
- *    dan `min_subtotal` yang disetel manager lewat
- *    PATCH /api/pengaturan/loyalty/katalog/{kode}.
- *
- * Kode tanpa baris override memakai nilai bawaan apa adanya, jadi katalog
- * tanpa pengaturan apa pun = persis seperti sebelum fitur pengaturan ada.
- *
- * SELURUH angka poin di bawah diturunkan dari satu konstanta: nilai 1 poin =
- * Rp 50 (V), pada rate earn Rp 1.000/poin berarti program ini berbiaya 5%
- * omzet. Tesnya satu baris: `nilai_reward ÷ poin ≤ 50`.
- * - voucher diskon : poin = persen × 10, maks_potongan = poin × 50
- * - gratis minuman : poin = harga_reguler ÷ 50, dibulatkan ke atas per 50 poin
- *   (arah pembulatan yang menurunkan Rp/poin, aman buat toko)
- *
- * Dua pagar yang gampang tertukar:
- * - `maks_potongan` melindungi TOKO dari pesanan besar yang menguras margin.
- * - `min_subtotal` melindungi PELANGGAN dari membuang poin di pesanan kecil.
- *
- * Catatan yang tetap berlaku sejak M3:
- * - Harga TIDAK di-hardcode di sini, selalu diambil live dari menu.harga
- *   saat redeem terjadi (konsisten prinsip snapshot harga).
- * - 'ukuran' berisi semua ejaan yang diterima (toleran "Reguler"/"Regular",
- *   matching dilakukan case-insensitive); urutannya adalah urutan
- *   preferensi saat lebih dari satu varian menu cocok.
+ * Katalog redeem poin: struktur bawaan di kode + override manager di `katalog_redeem`.
+ * Nilai acuan 1 poin = Rp 50 (rate earn Rp 1.000/poin = 5% omzet).
  */
 class LoyaltyRedemptionCatalog
 {
-    /**
-     * Definisi bawaan, sumber kebenaran struktur item. `poin` di sini
-     * adalah nilai awal yang boleh ditimpa manager, bukan nilai final.
-     *
-     * @return array<string, array<string, mixed>>
-     */
+    /** @return array<string, array<string, mixed>> */
     public static function defaults(): array
     {
         return [
-            // Efek samping rumus yang enak dijelaskan ke pelanggan: semua tier
-            // berhenti naik di subtotal yang sama, Rp 50.000. "Persennya
-            // berlaku penuh sampai belanja Rp 50.000; di atas itu potongannya
-            // berhenti nambah."
             'diskon_10' => [
                 'label' => 'Diskon 10%',
                 'poin' => 100,
@@ -119,22 +81,7 @@ class LoyaltyRedemptionCatalog
         ];
     }
 
-    /**
-     * Katalog efektif: bawaan + override manager.
-     *
-     * Tiap item mendapat tiga field tambahan di luar definisi bawaan:
-     * - `kode`         : kunci array, diikutkan supaya item bisa dilempar
-     *                    sendirian tanpa kehilangan identitas
-     * - `poin_default` : nilai bawaan kode, untuk ditampilkan sebagai
-     *                    pembanding di halaman Settings
-     * - `diubah_pada`  : kapan override terakhir disimpan (null = masih bawaan)
-     *
-     * `maks_potongan` selalu ada sebagai key supaya pemakainya tidak perlu
-     * menebak, bernilai null untuk item gratis_menu, yang memang tidak
-     * mengenal plafon potongan.
-     *
-     * @return array<string, array<string, mixed>>
-     */
+    /** @return array<string, array<string, mixed>> */
     public static function all(): array
     {
         $baris = KatalogRedeem::query()->get()->keyBy('kode');
@@ -157,8 +104,7 @@ class LoyaltyRedemptionCatalog
             ];
         }
 
-        // Reward buatan manager. Barisnya berdiri sendiri: tidak ada padanan di
-        // defaults(), jadi seluruh strukturnya dibaca dari kolom tabel.
+        // Reward kustom manager
         foreach ($baris->where('is_custom', true) as $kode => $row) {
             $katalog[$kode] = self::dariBaris($row);
         }
@@ -166,15 +112,7 @@ class LoyaltyRedemptionCatalog
         return $katalog;
     }
 
-    /**
-     * Item katalog dari satu baris reward kustom.
-     *
-     * `poin_default` diisi poinnya sendiri, bukan null: halaman pengaturan
-     * memakai kolom itu sebagai pembanding "nilai bawaan", dan reward yang
-     * memang lahir dari angka manager tidak punya bawaan lain selain itu.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function dariBaris(KatalogRedeem $row): array
     {
         return [
@@ -195,37 +133,18 @@ class LoyaltyRedemptionCatalog
         ];
     }
 
-    /**
-     * Kode ini didefinisikan di kode program, bukan dibuat manager. Dipakai
-     * memutuskan mana yang boleh dihapus permanen: reward bawaan hanya bisa
-     * dinonaktifkan, karena logika redeem-nya ada di PHP dan tidak ikut hilang
-     * bersama barisnya.
-     */
     public static function bawaan(string $kode): bool
     {
         return array_key_exists($kode, self::defaults());
     }
 
-    /**
-     * Item efektif berdasarkan kode. Item nonaktif TETAP dikembalikan,
-     * pemanggil yang memutuskan cara menolaknya, supaya "kode tidak dikenal"
-     * dan "reward sedang dimatikan" bisa jadi pesan error berbeda.
-     *
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null Item nonaktif tetap dikembalikan. */
     public static function find(string $kode): ?array
     {
         return self::all()[$kode] ?? null;
     }
 
-    /**
-     * Daftar kode yang sah, dipakai validasi request pengaturan.
-     *
-     * Reward kustom ikut, kalau tidak, reward yang baru saja dibuat manager
-     * langsung ditolak saat dia mencoba mengubah poinnya.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     public static function kodeTersedia(): array
     {
         return array_keys(self::all());

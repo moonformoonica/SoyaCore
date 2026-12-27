@@ -5,15 +5,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Level sugar & ice yang dipilih pelanggan, disimpan per item karena satu
- * pesanan bisa berisi Original less sugar dan Original normal sekaligus.
- *
- * Nullable, dan itu bukan kelalaian: item lama tidak punya pilihan ini,
- * kemasan botol diproduksi batch (tidak bisa diracik per pesanan), dan dessert
- * bukan minuman. Aturan ukuran mana boleh memilih apa ada di
- * {@see OpsiMinuman}, bukan di sini, dan bukan di FormRequest.
- */
+/** Level sugar & ice per item; aturan ketersediaan ada di {@see OpsiMinuman}. */
 return new class extends Migration
 {
     public function up(): void

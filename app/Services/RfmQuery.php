@@ -6,45 +6,15 @@ use App\Models\LaporanTransaksi;
 use Illuminate\Support\Carbon;
 
 /**
- * RFM dihitung dari `laporan_transaksi`, BUKAN dibaca dari snapshot
- * `laporan_rfm`.
- *
- * KENAPA DIHITUNG. `laporan_transaksi` sudah memuat dua sumber sekaligus:
- * baris impor CSV Juni-Juli (`kode` berawalan `TR-`) dan proyeksi transaksi POS
- * SoyaCore (`TRX-`), yang ditulis sinkron begitu kasir menandai lunas. Membaca
- * tabel itu membuat RFM otomatis historis DAN ikut bergerak tiap ada transaksi
- * baru selesai. Snapshot `laporan_rfm` tidak pernah berubah setelah di-impor,
- * jadi pelanggan yang baru belanja hari ini tidak pernah muncul di sana.
- *
- * FORMULANYA DIREKAYASA BALIK DARI SNAPSHOT KAMILA, dan cocok 345 dari 345
- * baris. Jangan diubah tanpa alasan: angka di sini harus tetap bisa
- * dibandingkan dengan analisis yang sudah pernah dibuat.
- *
- * - Recency  = (tanggal transaksi TERAKHIR di seluruh data + 1 hari) - tanggal
- *   transaksi terakhir pelanggan itu. Acuannya ujung data, bukan hari ini,
- *   sesuai konvensi RFM: dataset yang belum diperbarui tidak boleh membuat
- *   semua pelanggan terlihat makin lama tidak datang.
- * - Frequency = jumlah TRANSAKSI unik, bukan jumlah baris. Satu transaksi POS
- *   tersebar ke beberapa baris item, jadi menghitung baris akan menggelembungkan
- *   frequency pelanggan POS dibanding pelanggan CSV.
- * - Monetary = jumlah `total`.
- *
- * Skor 1-4 memakai kuartil berbasis PERINGKAT (jumlah anggota tiap kelompok
- * dibuat serata mungkin), sama seperti `qcut` di pandas yang dipakai Kamila.
+ * RFM dihitung live dari `laporan_transaksi` (`TR-` historis + `TRX-` POS),
+ * bukan snapshot `laporan_rfm`. Skor 1–4 memakai kuartil berbasis peringkat.
  */
 class RfmQuery
 {
-    /** Total belanja minimum untuk masuk segmen Loyal. */
     private const AMBANG_LOYAL = 150000;
 
     public const SEGMEN = ['Pelanggan Baru', 'Butuh Perhatian', 'Potensial', 'Loyal'];
 
-    /**
-     * Jendela tanggalnya lewat {@see LaporanQuery::base()}, definisi yang sama
-     * dipakai ringkasan, time series, dan revenue per ukuran. Kalau diparse
-     * ulang di sini, cukup satu selisih batas untuk membuat kartu segmen tidak
-     * pernah cocok dengan grafik di halaman yang sama.
-     */
     public function __construct(private readonly LaporanQuery $laporan) {}
 
     /**
@@ -62,9 +32,7 @@ class RfmQuery
         $acuan = $this->tanggalAcuan($start, $end);
 
         foreach ($baris as &$b) {
-            // Arah pengurangannya penting: `diffInDays` mengembalikan nilai
-            // BERTANDA, jadi `$acuan->diffInDays($terakhir)` menghasilkan angka
-            // negatif dan seluruh peringkat recency terbalik.
+            // Arah diffInDays penting: argumen urutan terbalik memberi recency negatif.
             $b['recency'] = (int) Carbon::parse($b['terakhir'])->startOfDay()->diffInDays($acuan);
         }
         unset($b);
@@ -99,11 +67,6 @@ class RfmQuery
         return $hasil;
     }
 
-    /**
-     * Aturan segmen hasil rekayasa balik. Urutannya mengikat: pelanggan yang
-     * lama tidak datang masuk "Butuh Perhatian" lebih dulu, sebesar apa pun
-     * belanjanya, karena itulah yang perlu ditindaklanjuti.
-     */
     private function segmen(int $frequency, int $rSkor, int $monetary): string
     {
         return match (true) {
@@ -114,16 +77,7 @@ class RfmQuery
         };
     }
 
-    /**
-     * Satu baris per pelanggan.
-     *
-     * `frequency` menghitung transaksi unik. Untuk baris POS, `kode` berbentuk
-     * `TRX-12-345` (transaksi 12, detail 345), jadi bagian sebelum segmen
-     * terakhir yang menjadi identitas transaksinya. Baris CSV punya `kode`
-     * unik per transaksi sehingga dipakai apa adanya.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function agregat(?string $start, ?string $end): array
     {
         $baris = [];
@@ -177,16 +131,7 @@ class RfmQuery
         return $bagian[0].'-'.($bagian[1] ?? '');
     }
 
-    /**
-     * Hari setelah transaksi terakhir DI RENTANG YANG SEDANG DILIHAT. Ini yang
-     * membuat pelanggan yang belanja di hari terbaru memperoleh `recency = 1`,
-     * bukan 0, sama seperti snapshot aslinya.
-     *
-     * Acuannya ikut menyempit bersama rentangnya, bukan dipaku ke ujung seluruh
-     * data. Kalau dipaku, memilih Juni saja membuat SEMUA pelanggan Juni
-     * terlihat "tidak datang 60 hari" dan seluruhnya jatuh ke Butuh Perhatian,
-     * padahal di dalam rentang itu mereka pelanggan yang aktif.
-     */
+    // Acuan = tanggal maksimum di rentang + 1 hari agar recency minimum = 1.
     private function tanggalAcuan(?string $start, ?string $end): Carbon
     {
         $maks = $this->laporan->base($start, $end)->max('tanggal');
@@ -195,15 +140,8 @@ class RfmQuery
     }
 
     /**
-     * Skor 1-4 berbasis peringkat, anggota tiap kelompok dibuat serata mungkin.
-     *
-     * Memotong berdasarkan NILAI tidak bisa dipakai di sini: `frequency`
-     * didominasi angka 1, sehingga potongan berbasis nilai menaruh lebih dari
-     * separuh pelanggan di satu kelompok dan tiga kelompok sisanya nyaris
-     * kosong.
-     *
      * @param  list<int|float>  $nilai
-     * @return list<int> Skor pada urutan yang sama dengan masukannya.
+     * @return list<int>
      */
     private function skorKuartil(array $nilai): array
     {
@@ -214,7 +152,6 @@ class RfmQuery
 
         $skor = [];
         foreach ($urut as $peringkat => $indeks) {
-            // Peringkat 0 sampai n-1 dibagi empat; +1 supaya skornya 1..4.
             $skor[$indeks] = (int) min(4, intdiv($peringkat * 4, $jumlah) + 1);
         }
 
@@ -224,8 +161,6 @@ class RfmQuery
     }
 
     /**
-     * Jumlah pelanggan per segmen, dipakai kartu ringkasan dan donut chart.
-     *
      * @param  list<array<string, mixed>>  $baris
      * @return array<string, int>
      */
@@ -241,7 +176,6 @@ class RfmQuery
         return $ringkasan;
     }
 
-    /** Rentang tanggal data yang sedang dihitung, untuk label periode di UI. */
     public function periode(?string $start = null, ?string $end = null): ?string
     {
         $base = $this->laporan->base($start, $end);

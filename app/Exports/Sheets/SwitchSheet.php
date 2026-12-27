@@ -9,12 +9,6 @@ use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-/**
- * Membaca {@see SwitchQuery}, sumber yang SAMA dengan halaman Laporan. Dulu
- * sheet ini membaca snapshot `laporan_switch` sementara halaman web sudah
- * menghitung ulang, dan dua tampilan angka yang berbeda untuk hal yang sama
- * adalah cara tercepat membuat manager berhenti memercayai keduanya.
- */
 class SwitchSheet implements FromArray, WithEvents, WithTitle
 {
     use GayaTabelSoyaCore;

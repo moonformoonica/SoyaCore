@@ -38,10 +38,7 @@ class TransaksiItemController extends Controller
             $menu->nama.' ('.($menu->ukuran ?: 'tanpa ukuran').')',
         );
 
-        // Item digabung hanya kalau opsi peracikannya juga sama. Dua gelas
-        // Original dengan level sugar berbeda adalah dua instruksi berbeda buat
-        // barista, jadi menggabungkannya jadi satu baris qty 2 akan menghapus
-        // salah satu permintaan pelanggan.
+        // Gabung item hanya bila opsi sugar/ice identik.
         /** @var DetailTransaksi|null $item */
         $item = $transaksi->detailTransaksi()
             ->where('menu_id', $menu->id)

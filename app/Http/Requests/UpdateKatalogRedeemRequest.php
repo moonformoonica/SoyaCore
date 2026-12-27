@@ -7,12 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateKatalogRedeemRequest extends FormRequest
 {
-    /**
-     * Field yang boleh dikirim, body kosong ditolak, tapi mengirim hanya satu
-     * di antaranya sudah sah.
-     *
-     * @var list<string>
-     */
+    /** @var list<string> */
     private const FIELD_BISA_DIUBAH = ['poin', 'maks_potongan', 'min_subtotal', 'is_active'];
 
     public function authorize(): bool

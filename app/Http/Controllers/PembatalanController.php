@@ -13,10 +13,6 @@ use App\Support\WaktuToko;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
-/**
- * Pembatalan / koreksi pesanan yang salah. BUKAN pengembalian uang, lihat
- * docs/pembatalan-pesanan.md.
- */
 class PembatalanController extends Controller
 {
     public function __construct(private readonly PembatalanService $service) {}
@@ -33,16 +29,10 @@ class PembatalanController extends Controller
         return response()->json([
             'data' => new PembatalanResource($pembatalan),
             'status_transaksi' => $transaksi->fresh()->status,
-            // Kasir perlu menyebutkan saldo terkini ke pelanggan saat itu juga,
-            // kalau tidak ada di response, dia harus membuka halaman lain
-            // sementara pelanggannya masih berdiri di depan konter.
             'saldo_poin_pelanggan' => $this->saldoPoin($transaksi),
         ], 201);
     }
 
-    /**
-     * Riwayat pembatalan satu transaksi.
-     */
     public function index(Transaksi $transaksi): AnonymousResourceCollection
     {
         return PembatalanResource::collection(
@@ -53,18 +43,10 @@ class PembatalanController extends Controller
         );
     }
 
-    /**
-     * Semua pembatalan (manager), dipotong tanggal dokumen pembatalannya,
-     * bukan tanggal penjualan aslinya, karena yang ditanya adalah "siapa
-     * membatalkan apa periode ini".
-     */
     public function semua(IndexPembatalanRequest $request): AnonymousResourceCollection
     {
         $query = Pembatalan::query()
             ->with(['user', 'transaksi', 'items.detailTransaksi.menu'])
-            // Diurutkan `id`, bukan `created_at`: dua pembatalan pada detik
-            // yang sama (koreksi beberapa item berurutan) urutannya jadi
-            // sembarang kalau memakai timestamp saja.
             ->orderByDesc('id');
 
         [$mulai, $selesai] = $request->rentang();
@@ -79,9 +61,7 @@ class PembatalanController extends Controller
             $query->where('user_id', $request->userId());
         }
 
-        // Ringkasan dihitung dari query SEBELUM paginate() menempelkan
-        // limit/offset ke builder-nya, supaya angkanya mencakup seluruh hasil
-        // filter, bukan cuma halaman yang sedang dibuka.
+        // Hitung sebelum paginate() agar mencakup seluruh hasil filter.
         $meta = [
             'jumlah_pembatalan' => $query->clone()->count(),
             'nilai_dibatalkan' => (int) $query->clone()->sum('nilai_dibatalkan'),

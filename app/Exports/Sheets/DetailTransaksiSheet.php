@@ -23,7 +23,6 @@ class DetailTransaksiSheet implements FromQuery, WithEvents, WithHeadings, WithM
         return [6, 7, 8, 9];
     }
 
-    /** Baris impor CSV historis memang tidak merekam kasir. */
     private const KASIR_TIDAK_ADA = '—';
 
     public function __construct(
@@ -74,12 +73,8 @@ class DetailTransaksiSheet implements FromQuery, WithEvents, WithHeadings, WithM
     {
         return [
             $row->kode,
-            // Sudah tanggal WIB sejak diproyeksikan/diimpor, jadi tidak perlu
-            // dikonversi lagi di sini.
             $row->tanggal->format('Y-m-d'),
             $row->platform,
-            // Sel kosong terbaca sebagai data hilang, sedangkan ini memang
-            // transaksi dari sebelum SoyaCore dipakai, jadi diberi tanda.
             $row->kasir_nama ?? self::KASIR_TIDAK_ADA,
             $row->nama_pelanggan,
             $row->no_wa,

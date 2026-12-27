@@ -19,30 +19,11 @@ use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
-/**
- * Unduhan halaman Transaksi: SATU sheet berisi daftar transaksi yang sedang
- * terlihat di layar, mengikuti seluruh filternya.
- *
- * IKUT FILTER, BUKAN CUMA TANGGAL. Halaman Transaksi punya tujuh filter
- * (Sumber, Kasir, Status, Metode, Redeem, pencarian, rentang tanggal) dan
- * manager yang menekan Unduh sesudah menyaring jelas menginginkan hasil
- * saringannya. Karena itu export ini dibangun dari {@see DaftarTransaksiQuery}
- * dan {@see TransaksiHistorisQuery} yang sama persis dipakai
- * `GET /api/transaksi`, bukan dari proyeksi laporan.
- *
- * TANPA PAGINASI. Yang diunduh adalah seluruh baris hasil filter, bukan 15
- * baris halaman yang sedang dibuka. Batas `per_page` di layar ada supaya tabel
- * HTML tetap ringan; file Excel justru dipakai untuk yang tidak muat di layar.
- *
- * SATU BARIS PER TRANSAKSI, bukan per item. Itu yang ditampilkan halaman
- * Transaksi, dan rincian per item sudah punya rumahnya sendiri di sheet
- * "Detail Transaksi" milik {@see LaporanExport}.
- */
+/** Export daftar transaksi (POS + impor CSV) mengikuti filter aktif tanpa paginasi. */
 class TransaksiExport extends DefaultValueBinder implements FromArray, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
 {
     use GayaTabelSoyaCore;
 
-    /** Kolom yang memang tidak punya isi pada baris impor CSV lama. */
     private const KOSONG = '—';
 
     private const KOLOM_NAMA_PELANGGAN = 'E';
@@ -117,13 +98,7 @@ class TransaksiExport extends DefaultValueBinder implements FromArray, WithCusto
         ], $this->baris());
     }
 
-    /**
-     * Rentang yang benar-benar terwakili file ini, dipakai menyusun nama
-     * filenya. Diambil dari baris hasil filter, bukan dari input manager, jadi
-     * unduhan tanpa filter tanggal tetap dinamai dengan tanggal sungguhan.
-     *
-     * @return array{0: ?string, 1: ?string}
-     */
+    /** @return array{0: ?string, 1: ?string} */
     public function rentang(): array
     {
         [$mulai, $selesai] = $this->request->rentang();
@@ -144,15 +119,7 @@ class TransaksiExport extends DefaultValueBinder implements FromArray, WithCusto
         return [$mulai ?? min($tanggal), $selesai ?? max($tanggal)];
     }
 
-    /**
-     * Transaksi POS digabung dengan baris impor CSV lalu diurutkan sebagai satu
-     * daftar, sama seperti `TransaksiController::index()`. Urutan pemecah
-     * serinya ikut disamakan (`created_at` lalu `kode_pesanan`): seluruh baris
-     * historis satu hari punya jam yang identik, dan tanpa pemecah seri urutan
-     * file bisa berbeda tiap kali diunduh.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function baris(): array
     {
         if ($this->baris !== null) {
@@ -166,9 +133,6 @@ class TransaksiExport extends DefaultValueBinder implements FromArray, WithCusto
             ->orderBy('created_at', $arah)
             ->orderBy('id', $arah)
             ->get()
-            // `qty` ditempelkan di sini, bukan dibaca dari `items`, karena
-            // TransaksiResource tidak memuat totalnya dan `items` di dalam
-            // hasil `resolve()` masih berupa koleksi resource, bukan array.
             ->map(fn (Transaksi $t) => (new TransaksiResource($t))->resolve($this->request) + [
                 'qty' => (int) $t->detailTransaksi->sum('qty'),
             ])
@@ -186,14 +150,7 @@ class TransaksiExport extends DefaultValueBinder implements FromArray, WithCusto
         return $this->baris = $gabungan;
     }
 
-    /**
-     * Nama kasir seperti yang tampil di layar: penyelesai pembayaran bila ada,
-     * jatuh ke penyusun pesanan bila transaksinya belum dibayar. Pesanan yang
-     * berpindah tangan ditulis keduanya, informasi yang hilang kalau cuma satu
-     * nama yang dibawa.
-     *
-     * @param  array<string, mixed>  $t
-     */
+    /** @param  array<string, mixed>  $t */
     private function kasir(array $t): string
     {
         $pembuat = $t['kasir_pembuat']['nama'] ?? null;
@@ -215,12 +172,6 @@ class TransaksiExport extends DefaultValueBinder implements FromArray, WithCusto
         };
     }
 
-    /**
-     * Istilahnya disamakan dengan badge di layar. `batal_sebagian` tidak punya
-     * badge sendiri di halaman Transaksi, tapi di Excel ditulis apa adanya:
-     * transaksi yang sebagian itemnya dibatalkan bukan hal yang boleh terbaca
-     * sama dengan transaksi yang lunas utuh.
-     */
     private function status(?string $status): string
     {
         return match ($status) {

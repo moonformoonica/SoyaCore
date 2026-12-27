@@ -24,7 +24,6 @@ use Illuminate\Support\Facades\DB;
 
 class TransaksiController extends Controller
 {
-    /** Dipakai kalau `POST /api/transaksi/{id}/batal` (alias lama) tidak mengirim alasan. */
     private const ALASAN_ENDPOINT_LAMA = 'Dibatalkan lewat endpoint lama';
 
     public function __construct(
@@ -36,31 +35,18 @@ class TransaksiController extends Controller
         private readonly TransaksiHistorisQuery $historis,
     ) {}
 
-    /**
-     * Daftar transaksi = transaksi POS SoyaCore DITAMBAH transaksi historis
-     * hasil impor CSV Juni-Juli.
-     *
-     * Keduanya digabung di memori lalu dipaginasi manual, bukan lewat satu
-     * query. Alasannya di {@see TransaksiHistorisQuery}: bentuk kedua sumber
-     * berbeda (satu baris per transaksi vs satu baris per item) dan jumlahnya
-     * ratusan, bukan jutaan.
-     */
+    // Menggabungkan transaksi POS dan impor CSV di memori lalu dipaginasi manual.
     public function index(IndexTransaksiRequest $request): AnonymousResourceCollection
     {
         $base = $this->daftar->bangun($request);
 
-        // Ringkasan dihitung dari query yang sama SEBELUM paginate()
-        // menempelkan limit/offset, angkanya harus mencakup seluruh hasil
-        // filter, bukan halaman yang sedang dibuka.
+        // Hitung sebelum paginate() agar mencakup seluruh hasil filter.
         $ringkasan = $this->daftar->ringkasan($base);
 
         $arah = $request->urut() === 'terlama' ? 'asc' : 'desc';
 
         $pos = $base->clone()
             ->with(['customer', 'user', 'dibayarOleh', 'detailTransaksi.menu'])
-            // `id` sebagai tie-breaker: dua transaksi pada detik yang sama
-            // tanpa ini bisa bertukar posisi antar halaman dan membuat satu
-            // baris tampil dua kali sementara baris lain hilang.
             ->orderBy('created_at', $arah)
             ->orderBy('id', $arah)
             ->get()
@@ -75,23 +61,12 @@ class TransaksiController extends Controller
 
         $gabungan = $this->urutkan($pos->all(), $historis, $arah);
 
-        // `JsonResource`, bukan `TransaksiResource`: isinya sudah berupa array
-        // siap kirim, baik yang datang dari model POS maupun dari baris
-        // historis. Membungkusnya lagi dengan TransaksiResource akan membuatnya
-        // mencari properti model pada sebuah array.
         return JsonResource::collection(
             $this->paginasi($gabungan, $request)
         )->additional(['meta' => $ringkasan]);
     }
 
     /**
-     * Menggabungkan dua sumber lalu mengurutkannya sebagai satu daftar.
-     *
-     * `kode_pesanan` jadi pemecah seri saat waktunya sama. Seluruh baris
-     * historis satu hari punya `created_at` yang identik (tanggalnya saja,
-     * tanpa jam), jadi tanpa pemecah seri urutannya bisa berubah tiap request
-     * dan satu transaksi bisa tampil di dua halaman sekaligus.
-     *
      * @param  list<array<string, mixed>>  $pos
      * @param  list<array<string, mixed>>  $historis
      * @return list<array<string, mixed>>
@@ -168,14 +143,6 @@ class TransaksiController extends Controller
         return new TransaksiResource($this->muat($transaksi));
     }
 
-    /**
-     * Membatalkan redeem pada pesanan yang BELUM dibayar: poin pelanggan
-     * dikembalikan utuh dan hadiahnya dicabut. Alasannya di
-     * {@see LoyaltyService::batalkanRedeem()}.
-     *
-     * Sebelum ini satu-satunya jalan keluar dari salah pilih reward adalah
-     * membatalkan seluruh transaksi lalu menyusunnya lagi dari nol.
-     */
     public function batalRedeem(Transaksi $transaksi): TransaksiResource
     {
         $this->loyaltyService->batalkanRedeem($transaksi);
@@ -200,38 +167,22 @@ class TransaksiController extends Controller
                 'metode_bayar' => $request->validated('metode_bayar'),
                 'status' => 'lunas',
                 'waktu_lunas' => now(),
-                // `user_id` SENGAJA tidak ditulis di sini. Versi sebelumnya
-                // menimpanya dengan akun yang menandai lunas, sehingga pada
-                // pergantian akun (Kasir 1 membuat pesanan, Kasir 2 menutup
-                // pembayaran) jejak Kasir 1 hilang tanpa error apa pun.
-                'dibayar_oleh' => $request->user()->id,
+                'dibayar_oleh' => $request->user()->id, // jangan timpa user_id pembuat pesanan
             ]);
 
             $this->loyaltyService->earnPoinFor($transaksi);
-
-            // Sinkron, di dalam transaksi database yang sama, bukan queued
-            // job. Laporan harus bisa di-export real-time; proyeksi yang antre
-            // membuat transaksi baru tidak muncul di file Excel yang
-            // di-download semenit kemudian, tanpa ada yang menyadarinya.
+            // Proyeksi sinkron agar transaksi langsung muncul di export/dashboard.
             $this->projector->sinkronkan($transaksi->refresh());
         });
 
         return new TransaksiResource($this->muat($transaksi));
     }
 
-    /**
-     * Alias lama pembatalan PENUH, dipertahankan supaya frontend yang sudah
-     * jalan tidak rusak. Sekarang ikut melewati alur pembatalan baru:
-     * mengembalikan poin redeem, mencatat dokumen pembatalan, dan
-     * menyinkronkan proyeksi laporan.
-     */
     public function batal(Request $request, Transaksi $transaksi): TransaksiResource
     {
         $this->pembatalanService->batalkan(
             $transaksi,
             $request->user(),
-            // Alasan boleh kosong di alias ini, diisi teks tetap supaya
-            // kolomnya tetap jujur soal dari mana pembatalannya datang.
             self::ALASAN_ENDPOINT_LAMA,
         );
 

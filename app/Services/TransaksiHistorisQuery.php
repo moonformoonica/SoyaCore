@@ -7,26 +7,7 @@ use App\Models\LaporanTransaksi;
 use Illuminate\Support\Carbon;
 
 /**
- * Transaksi Juni-Juli 2026 hasil impor CSV, disusun ulang menjadi baris daftar
- * transaksi.
- *
- * KENAPA TIDAK DARI TABEL `transaksi`. Data lama tidak pernah melewati SoyaCore
- * sehingga tidak punya baris di sana; yang ada hanya `laporan_transaksi`, satu
- * baris PER ITEM. Baris-baris dengan `kode` yang sama disatukan di sini menjadi
- * satu transaksi, supaya halaman Transaksi memperlihatkan riwayat penuh, bukan
- * cuma sejak SoyaCore dipakai.
- *
- * BARIS INI READ-ONLY, dan itu bukan pembatasan yang dipaksakan. Data impor
- * tidak punya id transaksi, tidak punya kasir, dan tidak punya rincian
- * pembayaran, jadi Detail, Batalkan, maupun ubah item memang tidak ada yang
- * bisa dikerjakan. `id` sengaja dikirim `null` dan `historis` `true` supaya
- * frontend mematikan tombolnya, bukan menampilkan tombol yang pasti gagal.
- *
- * DIPROSES DI MEMORI, bukan lewat UNION SQL. Kedua sumber berbeda bentuk
- * (satu baris per transaksi vs satu baris per item), dan `laporan_transaksi`
- * berisi ratusan baris untuk satu kedai, bukan jutaan. UNION yang memaksakan
- * dua bentuk itu jadi satu query akan jauh lebih sulit dibaca daripada
- * keuntungan kecepatannya di skala ini.
+ * Menyusun ulang baris impor CSV (`TR-` di `laporan_transaksi`) menjadi bentuk TransaksiResource (read-only).
  */
 class TransaksiHistorisQuery
 {
@@ -34,11 +15,7 @@ class TransaksiHistorisQuery
 
     public const LABEL = 'Impor CSV';
 
-    /**
-     * Satu entri per transaksi historis, bentuknya mengikuti TransaksiResource.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function daftar(IndexTransaksiRequest $request): array
     {
         if (! $this->relevan($request)) {
@@ -107,9 +84,6 @@ class TransaksiHistorisQuery
     }
 
     /**
-     * Ringkasan baris historis yang lolos filter, untuk dijumlahkan dengan
-     * ringkasan transaksi POS.
-     *
      * @param  list<array<string, mixed>>  $baris
      * @return array{jumlah_transaksi: int, total_omzet: int, total_qty: int}
      */
@@ -122,32 +96,22 @@ class TransaksiHistorisQuery
         ];
     }
 
-    /**
-     * Filter yang mustahil dipenuhi baris historis. Dijawab lebih awal supaya
-     * seluruh tabel tidak perlu dibaca hanya untuk dibuang.
-     */
     private function relevan(IndexTransaksiRequest $request): bool
     {
-        // Semua baris impor sudah lunas, jadi filter status selain itu
-        // menghasilkan nol baris historis.
         $status = $request->nilai('status');
         if ($status !== null && $status !== 'lunas') {
             return false;
         }
 
-        // `sumber` hanya mengenal kasir dan self_order untuk data POS. Baris
-        // historis bukan keduanya.
         $sumber = $request->nilai('sumber');
         if ($sumber !== null && $sumber !== self::SUMBER) {
             return false;
         }
 
-        // Tidak ada redeem poin pada data impor.
         if ($request->adaRedeem() === true) {
             return false;
         }
 
-        // Filter kasir menyasar akun SoyaCore; baris impor tidak punya.
         foreach (['user_id', 'dibuat_oleh', 'dibayar_oleh'] as $kunci) {
             if ($request->nilai($kunci) !== null) {
                 return false;
@@ -162,9 +126,6 @@ class TransaksiHistorisQuery
         [$mulai, $selesai] = $request->rentang();
 
         $query = LaporanTransaksi::query()
-            // Baris proyeksi POS punya padanannya sendiri di tabel `transaksi`,
-            // jadi hanya baris impor CSV yang diambil di sini. Tanpa saringan
-            // ini, transaksi POS akan tampil dua kali di daftar.
             ->where('kode', 'not like', LaporanTransaksi::PREFIX_POS.'%');
 
         if ($mulai !== null) {
@@ -183,9 +144,6 @@ class TransaksiHistorisQuery
     }
 
     /**
-     * Filter yang baru bisa dinilai setelah baris item disatukan jadi satu
-     * transaksi: total belanja dan pencarian bebas.
-     *
      * @param  list<array<string, mixed>>  $baris
      * @return list<array<string, mixed>>
      */
@@ -206,9 +164,6 @@ class TransaksiHistorisQuery
                 return true;
             }
 
-            // Kode pesanan, nama pelanggan, dan nomor WA, sama seperti
-            // pencarian pada daftar POS. Nomor WA jarang terisi di data impor,
-            // tapi ikut dicocokkan kalau ada.
             foreach ([$b['kode_pesanan'], $b['customer']['nama'], $b['customer']['no_wa']] as $nilai) {
                 if ($nilai !== null && mb_stripos((string) $nilai, $cari) !== false) {
                     return true;
@@ -229,11 +184,6 @@ class TransaksiHistorisQuery
         return $nama === '' ? null : ['id' => $row->kasir_user_id, 'nama' => $nama];
     }
 
-    /**
-     * `platform` pada data impor bercampur: ada metode bayar (`cash`, `QRIS`)
-     * dan ada kanal penjualan (`GrabFood`, `ShopeeFood`). Hanya dua yang
-     * pertama yang punya arti sebagai metode bayar.
-     */
     private function metodeBayar(string $platform): ?string
     {
         $bersih = mb_strtolower(trim($platform));

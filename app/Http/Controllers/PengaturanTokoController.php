@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Storage;
 
 class PengaturanTokoController extends Controller
 {
-    /** Folder pada disk `public`, dilayani lewat `php artisan storage:link`. */
     private const FOLDER_QRIS = 'qris';
 
     public function show(): JsonResponse
@@ -21,24 +20,7 @@ class PengaturanTokoController extends Controller
         return response()->json(['data' => $this->payload(PengaturanToko::current())]);
     }
 
-    /**
-     * Info toko yang boleh dilihat pelanggan, dipakai layar pembayaran
-     * SoyaScan. Publik tanpa auth.
-     *
-     * KENAPA PERLU ADA. `POST /api/order` menyertakan `qris_url` hanya pada
-     * saat pesanan dibuat, dan SoyaScan menyimpannya di localStorage. Akibatnya
-     * pesanan yang dibuat SEBELUM manager mengunggah QRIS akan menampilkan
-     * "Kode QRIS belum tersedia" selamanya, bahkan setelah QRIS-nya diunggah:
-     * pelanggan yang sedang duduk menunggu tidak punya jalan keluar selain
-     * memesan ulang. Dengan endpoint ini layar pembayaran bisa menanyakan
-     * QRIS yang berlaku sekarang, bukan mengandalkan salinan yang mungkin
-     * sudah basi.
-     *
-     * Isinya sengaja cuma yang memang sudah publik: QRIS statis merchant itu
-     * ditempel di konter dan ditunjukkan ke setiap pelanggan, dan nama toko
-     * tercetak di nota. Nomor telepon, alamat, dan jejak siapa yang terakhir
-     * mengubah pengaturan TIDAK ikut, itu urusan internal.
-     */
+    // Info toko publik untuk layar QRIS SoyaScan (tanpa data internal).
     public function publik(): JsonResponse
     {
         $toko = PengaturanToko::current();
@@ -62,12 +44,6 @@ class PengaturanTokoController extends Controller
         return response()->json(['data' => $this->payload($toko)]);
     }
 
-    /**
-     * Unggah/ganti gambar QRIS statis merchant.
-     *
-     * Backend tidak memvalidasi, membaca, atau memproses pembayaran apa pun dari
-     * gambar ini, ia betul-betul hanya gambar yang ditampilkan ke pelanggan.
-     */
     public function uploadQris(UploadQrisRequest $request): JsonResponse
     {
         $toko = $this->tokoTersimpan();
@@ -78,10 +54,7 @@ class PengaturanTokoController extends Controller
         $toko->updated_by = $request->user()->id;
         $toko->save();
 
-        // Berkas lama dihapus SETELAH yang baru tersimpan: kalau urutannya
-        // dibalik lalu penyimpanan gagal, QRIS toko hilang dan pelanggan tidak
-        // bisa bayar sama sekali.
-        $this->hapusBerkas($lama);
+        $this->hapusBerkas($lama); // hapus setelah DB save berhasil
 
         return response()->json(['data' => $this->payload($toko)]);
     }
@@ -98,11 +71,6 @@ class PengaturanTokoController extends Controller
         return response()->json(['data' => $this->payload($toko)]);
     }
 
-    /**
-     * QR untuk ditempel di meja. Mengembalikan BERKAS gambar, bukan JSON berisi
-     * base64, supaya manager bisa langsung menyimpan atau mencetaknya dari
-     * browser tanpa alat bantu.
-     */
     public function qrMenu(QrMenuRequest $request): Response
     {
         $format = $request->formatGambar();
@@ -117,11 +85,6 @@ class PengaturanTokoController extends Controller
         ]);
     }
 
-    /**
-     * Baris pengaturan yang benar-benar tersimpan (pola singleton: 0 atau 1
-     * baris). Instance baru dipakai kalau belum ada, supaya `updated_by` tetap
-     * jujur mencatat siapa yang pertama kali menyimpan.
-     */
     private function tokoTersimpan(): PengaturanToko
     {
         return PengaturanToko::query()->orderBy('id')->first() ?? new PengaturanToko([

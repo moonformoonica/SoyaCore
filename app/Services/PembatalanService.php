@@ -11,31 +11,9 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Pembatalan / koreksi pesanan yang salah, BUKAN pengembalian uang.
- * Lihat docs/pembatalan-pesanan.md.
- *
- * PRINSIP. Transaksi asli tidak pernah dihapus atau diubah isinya. Ia hanya
- * berubah status, dan pembatalannya dicatat sebagai dokumen tersendiri, supaya
- * selalu bisa ditelusuri siapa membatalkan apa, kapan, dan kenapa. Nilai yang
- * gugur tetap wajib dicatat karena omzet dashboard dan laporan kasir harus ikut
- * terkoreksi.
- *
- * PERILAKU POIN: dua jenis poin yang gampang dianggap sama:
- *
- * | Jenis poin            | Kapan berubah                        | Saat pembatalan            |
- * | --------------------- | ------------------------------------ | -------------------------- |
- * | earn (dari belanja)   | saat LUNAS (`loyalty_applied_at`)    | ditarik proporsional       |
- * | redeem (tukar reward) | saat REDEEM, walau masih pending     | dikembalikan utuh          |
- *
- * Aturan finalnya otomatis benar untuk kedua kasus:
- *
- * > Tarik poin earn hanya jika `loyalty_applied_at !== null`.
- * > Kembalikan poin redeem kapan pun `kode_redeem` terisi.
- *
- * Sebelum perbaikan ini, `redeemPoin()` sudah memotong saldo pelanggan saat
- * redeem sementara `batal()` cuma mengubah status, jadi pelanggan yang menukar
- * 350 poin lalu pesanannya dibatalkan sebelum bayar kehilangan poinnya DAN
- * tidak mendapat minumannya.
+ * Pembatalan/koreksi pesanan (bukan refund). Transaksi asli tidak dihapus;
+ * earn ditarik proporsional bila `loyalty_applied_at !== null`, redeem
+ * dikembalikan utuh kapan pun `kode_redeem` terisi.
  */
 class PembatalanService
 {
@@ -58,20 +36,13 @@ class PembatalanService
         return DB::transaction(function () use ($transaksi, $user, $alasan, $items, $penuh) {
             $transaksi->load(['detailTransaksi', 'pembatalan.items']);
 
-            // Saldo poin dikunci lebih dulu, sebelum apa pun dihitung: tanpa itu
-            // dua pembatalan yang tiba bersamaan bisa sama-sama membaca saldo
-            // lama dan mengembalikan poin redeem dua kali.
+            // Kunci saldo loyalty agar pembatalan paralel tidak mengembalikan poin dua kali.
             $loyalty = $this->loyaltyTerkunci($transaksi);
 
             $rincian = $penuh
                 ? $this->rincianPenuh($transaksi)
                 : $this->rincianSebagian($transaksi, $items);
 
-            // `$rincian` boleh kosong pada pembatalan penuh: pesanan yang
-            // ditinggalkan sebelum satu pun item ditambahkan tetap harus bisa
-            // dibatalkan. Pembatalan sebagian tidak pernah sampai ke sini
-            // dengan rincian kosong, `items` yang kosong berarti pembatalan
-            // penuh.
             $nilaiDibatalkan = array_sum(array_column($rincian, 'nilai'));
 
             $poinDitarik = $this->tarikPoinEarn($transaksi, $loyalty, $nilaiDibatalkan);
@@ -94,10 +65,7 @@ class PembatalanService
                 ]);
             }
 
-            // Total transaksi hanya dihitung ulang pada pembatalan SEBAGIAN.
-            // Pada pembatalan penuh, angka yang tersimpan justru harus tetap
-            // seperti apa adanya, ia catatan tentang penjualan seperti apa
-            // yang dibatalkan, bukan tagihan yang masih akan dibayar.
+            // Pembatalan penuh mempertahankan total asli sebagai jejak nilai yang dibatalkan.
             if (! $penuh && $poinDikembalikan > 0) {
                 $this->transaksiService->recalculateTotals($transaksi);
             }
@@ -106,7 +74,6 @@ class PembatalanService
                 'status' => $this->statusSetelahPembatalan($transaksi, $penuh, $rincian),
             ])->save();
 
-            // Omzet dashboard & laporan kasir ikut turun di detik yang sama.
             $penuh
                 ? $this->projector->hapus($transaksi)
                 : $this->projector->sinkronkan($transaksi->fresh());
@@ -125,12 +92,7 @@ class PembatalanService
             );
         }
 
-        // Pesanan yang belum dibayar dikoreksi lewat endpoint item
-        // (`PATCH`/`DELETE /api/transaksi/{id}/items/{item}`), yang sudah
-        // menghitung ulang totalnya dengan benar. Kalau pembatalan sebagian
-        // diizinkan di sini, transaksi pending akan punya `total` yang tidak
-        // lagi sama dengan yang harus dibayar pelanggan, dan kasir menagih
-        // angka yang salah.
+        // Transaksi pending dikoreksi lewat endpoint ubah/hapus item agar total tetap sinkron.
         if ($transaksi->status === 'pending' && ! $penuh) {
             throw new ApiException(
                 'pembatalan_sebagian_butuh_lunas',
@@ -141,12 +103,7 @@ class PembatalanService
     }
 
     /**
-     * Seluruh sisa yang belum pernah dibatalkan.
-     *
-     * Nilainya dihitung sebagai SISA (nilai bersih item dikurangi yang sudah
-     * dibatalkan), bukan lewat rumus proporsional, supaya penjumlahan seluruh
-     * pembatalan sebuah item selalu pas dengan nilai aslinya, tanpa residu
-     * pembulatan yang menempel di omzet selamanya.
+     * Sisa qty & nilai bersih item yang belum dibatalkan (hindari residu pembulatan).
      *
      * @return list<array{detail: DetailTransaksi, qty: int, nilai: int}>
      */
@@ -198,8 +155,6 @@ class PembatalanService
             $sudahQty = $sudah[$id]['qty'] ?? 0;
             $sisaQty = (int) $detail->qty - $sudahQty;
 
-            // Dijaga LINTAS semua pembatalan sebelumnya, bukan hanya request
-            // ini, tiga kali membatalkan 1 dari qty 2 harus tetap ditolak.
             if ($qty > $sisaQty) {
                 throw new ApiException(
                     'qty_pembatalan_melebihi',
@@ -218,18 +173,7 @@ class PembatalanService
         return $rincian;
     }
 
-    /**
-     * Nilai per item dihitung SETELAH diskon:
-     *
-     *     nilai = (subtotal - diskon_nilai) × (qty_dibatalkan ÷ qty_asli)
-     *
-     * Memakai `harga_satuan` mentah membuat omzet terkoreksi lebih besar
-     * daripada yang pernah tercatat, dan dashboard jadi minus.
-     *
-     * Kalau pembatalan ini menghabiskan sisa qty item, dipakai nilai sisanya
-     * secara persis, jadi residu pembulatan tidak tertinggal sebagai omzet
-     * beberapa rupiah yang tidak bisa dihilangkan.
-     */
+    // Nilai dihitung setelah diskon; saat menghabiskan sisa qty pakai sisa nilai agar tanpa residu.
     private function nilaiSebagian(DetailTransaksi $detail, int $qty, int $sisaQty, int $sudahNilai): int
     {
         $bersih = $this->nilaiBersih($detail);
@@ -268,17 +212,7 @@ class PembatalanService
         return $rekap;
     }
 
-    /**
-     * Poin earn hanya ada kalau transaksinya sudah lunas, `loyalty_applied_at`
-     * yang mengunci itu. Transaksi pending yang dibatalkan tidak menarik apa
-     * pun, karena poinnya memang belum pernah diberikan.
-     *
-     * Saldo boleh menjadi 0 tapi TIDAK boleh negatif: kalau pelanggan sudah
-     * membelanjakan poinnya, kekurangannya ditanggung toko. Menagih poin
-     * negatif memicu komplain yang lebih mahal daripada selisihnya. Yang
-     * dicatat adalah poin yang BENAR-BENAR ditarik, bukan yang seharusnya,
-     * supaya laporan tidak mengklaim menarik poin yang tidak pernah kembali.
-     */
+    // Saldo tidak boleh negatif; catat hanya poin yang benar-benar berhasil ditarik.
     private function tarikPoinEarn(Transaksi $transaksi, ?Loyalty $loyalty, int $nilaiDibatalkan): int
     {
         if ($transaksi->loyalty_applied_at === null || $loyalty === null) {
@@ -309,15 +243,6 @@ class PembatalanService
     }
 
     /**
-     * Poin redeem dikembalikan UTUH setiap kali pembatalan menggugurkan
-     * redemption-nya. Yang menggugurkan hanya dua hal:
-     *
-     * - pembatalan penuh, selalu; atau
-     * - pembatalan sebagian yang menyertakan item reward (`is_reward`).
-     *
-     * Pembatalan sebagian yang tidak menyentuh item reward TIDAK mengembalikan
-     * poin, rewardnya memang tetap diterima pelanggan.
-     *
      * @param  list<array{detail: DetailTransaksi, qty: int, nilai: int}>  $rincian
      */
     private function kembalikanPoinRedeem(Transaksi $transaksi, ?Loyalty $loyalty, bool $penuh, array $rincian): int
@@ -341,17 +266,11 @@ class PembatalanService
         $poin = (int) $transaksi->poin_ditukar;
 
         if ($loyalty !== null && $poin > 0) {
-            // Masa berlaku ikut diperpanjang: poin yang kembali karena kesalahan
-            // pesanan tidak boleh langsung hangus gara-gara jam kedaluwarsa
-            // lama masih menempel.
             $loyalty->poin += $poin;
             $loyalty->poin_kedaluwarsa_pada = now()->addMonths(Loyalty::BULAN_KEDALUWARSA);
             $loyalty->save();
         }
 
-        // Kalau tidak dikosongkan, diskon dari reward yang sudah digugurkan
-        // akan tetap menempel pada transaksi, dan `recalculateTotals()`
-        // berikutnya masih memakai plafon reward yang sudah tidak berlaku.
         $transaksi->forceFill([
             'kode_redeem' => null,
             'poin_ditukar' => 0,
@@ -361,13 +280,7 @@ class PembatalanService
         return $poin;
     }
 
-    /**
-     * Pembatalan sebagian yang ternyata menghabiskan seluruh sisa item berakhir
-     * sebagai `batal`, bukan `batal_sebagian`, transaksi tanpa satu pun item
-     * tersisa bukan "sebagian".
-     *
-     * @param  list<array{detail: DetailTransaksi, qty: int, nilai: int}>  $rincian
-     */
+    /** @param  list<array{detail: DetailTransaksi, qty: int, nilai: int}>  $rincian */
     private function statusSetelahPembatalan(Transaksi $transaksi, bool $penuh, array $rincian): string
     {
         if ($penuh) {

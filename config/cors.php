@@ -1,22 +1,7 @@
 <?php
 
 /**
- * CORS untuk preview lokal bareng SoyaScan (dev server Vite Ghefira).
- * Sengaja TANPA wildcard '*' supaya gampang diperketat sebelum deploy.
- *
- * DUA KEADAAN NGROK YANG BEDA, dan ini pernah salah dicatat di sini:
- *
- * 1. Ghefira membuka SoyaScan di komputernya sendiri (`localhost:5173`) dan
- *    hanya API SoyaCore yang lewat tunnel. Origin yang terkirim tetap
- *    `http://localhost:5173`, jadi daftar di bawah sudah cukup.
- * 2. SoyaScan-nya IKUT di-tunnel supaya bisa dibuka orang lain. Begitu halaman
- *    itu diakses lewat `https://xxx.ngrok-free.dev`, Origin-nya berubah jadi
- *    domain ngrok, bukan localhost lagi, dan seluruh panggilan API akan
- *    diblokir browser tanpa pesan yang jelas di layar.
- *
- * Pola di bawah menutup keadaan kedua. Dibatasi ke domain ngrok saja, bukan
- * `*`, supaya sembarang situs tetap tidak bisa memanggil API ini dari browser
- * pengunjung.
+ * CORS untuk dev lokal Vite, IP LAN, dan tunnel ngrok.
  */
 
 return [
@@ -36,9 +21,7 @@ return [
         '#^http://192\.168\.\d{1,3}\.\d{1,3}:5173$#',
         '#^http://10\.\d{1,3}\.\d{1,3}\.\d{1,3}:5173$#',
 
-        // SoyaScan yang ikut di-tunnel ngrok. Domainnya berubah tiap sesi
-        // untuk akun gratis tanpa static domain, jadi yang dicocokkan polanya,
-        // bukan satu domain tetap yang harus diedit tiap kali preview.
+        // Tunnel ngrok (domain gratis berubah tiap sesi)
         '#^https://[a-z0-9-]+\.ngrok-free\.(app|dev)$#',
         '#^https://[a-z0-9-]+\.ngrok\.app$#',
         '#^https://[a-z0-9-]+\.ngrok\.io$#',

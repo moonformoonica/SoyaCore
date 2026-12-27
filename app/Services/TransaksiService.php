@@ -21,10 +21,7 @@ class TransaksiService
         $persen = (int) $items->max('diskon_persen');
 
         if ($persen > 0) {
-            // Diskon persen diturunkan ulang tiap kali item berubah. Tanpa
-            // membawa plafonnya ke sini, kasir yang menambah item setelah
-            // redeem membuat potongan ikut membengkak dan plafon terlewati,
-            // persis celah yang ditutup kolom transaksi.maks_potongan.
+            // Bawa plafon redeem saat item berubah agar potongan tidak melewati batas.
             $hasil = $this->diskonEngine->hitung(
                 (int) $items->sum('subtotal'),
                 'custom_persen',
@@ -41,17 +38,8 @@ class TransaksiService
         return $this->simpanTotal($transaksi, $items);
     }
 
-    /**
-     * `$maksPotongan` hanya diisi jalur redeem poin. Diskon manual kasir tetap
-     * tanpa plafon, itu wewenang penuh kasir/manager.
-     */
     public function terapkanDiskon(Transaksi $transaksi, string $tipe, int $nilai, ?int $maksPotongan = null): Transaksi
     {
-        // Diskon sifatnya menimpa, bukan menumpuk. Kalau transaksi sudah
-        // redeem, diskon manual akan menghapus potongan reward yang poinnya
-        // terlanjur terpotong (rugi pelanggan) atau menggantinya dengan yang
-        // lebih besar (rugi toko). Jalur redeem sendiri lolos karena
-        // kode_redeem baru ditulis SETELAH diskonnya diterapkan.
         if ($transaksi->kode_redeem !== null) {
             throw new ApiException(
                 'diskon_terkunci_redeem',
@@ -81,11 +69,6 @@ class TransaksiService
         }
     }
 
-    /**
-     * Kode pesanan kasir dan SoyaScan kini berbagi satu urutan mingguan,
-     * lihat {@see KodePesanan}. Format lama `#K001` sudah tidak dipakai:
-     * huruf tidak lagi menandai asal pesanan, kolom `sumber` yang memegang itu.
-     */
     public function generateKodePesanan(): string
     {
         return KodePesanan::berikutnya();

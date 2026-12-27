@@ -17,15 +17,9 @@ class StorePembatalanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // WAJIB. Ini satu-satunya pagar terhadap penyalahgunaan; tanpa
-            // alasan, pembatalan jadi cara menghapus penjualan tanpa jejak.
             'alasan' => ['required', 'string', 'min:3', 'max:255'],
-
-            // Tidak dikirim / kosong = pembatalan PENUH.
+            // Kosong = pembatalan penuh.
             'items' => ['nullable', 'array'],
-            // `distinct` supaya satu item tidak dikirim dua kali dalam satu
-            // request, kalau dibiarkan, qty-nya harus dijumlahkan dulu dan
-            // pesan error "melebihi sisa" jadi membingungkan.
             'items.*.detail_transaksi_id' => ['required', 'integer', 'distinct'],
             'items.*.qty' => ['required', 'integer', 'min:1'],
         ];
