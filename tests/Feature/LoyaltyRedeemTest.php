@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\ApiException;
 use App\Models\Customer;
 use App\Models\Kategori;
 use App\Models\Loyalty;
 use App\Models\Menu;
+use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\LoyaltyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -237,5 +240,42 @@ class LoyaltyRedeemTest extends TestCase
         $this->getJson('/api/loyalty/089999999999')
             ->assertStatus(404)
             ->assertJsonPath('error', 'pelanggan_tidak_ditemukan');
+    }
+
+    public function test_earn_poin_dengan_model_transaksi_usang_tidak_menggandakan_poin(): void
+    {
+        $this->loyalty->update(['poin' => 0]);
+        $id = $this->transaksiPending(2); // total 60000 -> 60 poin
+
+        $pertama = Transaksi::findOrFail($id);
+        $usang = Transaksi::findOrFail($id);
+        $service = app(LoyaltyService::class);
+
+        $service->earnPoinFor($pertama);
+        $service->earnPoinFor($usang);
+
+        $this->assertSame(60, (int) $this->loyalty->fresh()->poin);
+    }
+
+    public function test_redeem_poin_dengan_model_transaksi_usang_ditolak_409(): void
+    {
+        $id = $this->transaksiPending(1);
+
+        $pertama = Transaksi::findOrFail($id);
+        $usang = Transaksi::findOrFail($id);
+        $service = app(LoyaltyService::class);
+
+        $service->redeemPoin($pertama, 'diskon_10');
+
+        try {
+            $service->redeemPoin($usang, 'diskon_20');
+            $this->fail('State transaksi terkunci harus menolak redeem kedua.');
+        } catch (ApiException $exception) {
+            $this->assertSame('transaksi_sudah_redeem', $exception->errorCode);
+            $this->assertSame(409, $exception->status);
+        }
+
+        $this->assertSame(300, (int) $this->loyalty->fresh()->poin);
+        $this->assertSame('diskon_10', Transaksi::findOrFail($id)->kode_redeem);
     }
 }

@@ -9,6 +9,7 @@ use App\Models\Transaksi;
 use App\Support\KodePesanan;
 use App\Support\NomorWa;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class TransaksiService
 {
@@ -16,46 +17,62 @@ class TransaksiService
 
     public function recalculateTotals(Transaksi $transaksi): Transaksi
     {
-        $items = $transaksi->detailTransaksi()->get();
+        DB::transaction(function () use ($transaksi) {
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
 
-        $persen = (int) $items->max('diskon_persen');
+            $items = $transaksi->detailTransaksi()->get();
 
-        if ($persen > 0) {
-            // Bawa plafon redeem saat item berubah agar potongan tidak melewati batas.
-            $hasil = $this->diskonEngine->hitung(
-                (int) $items->sum('subtotal'),
-                'custom_persen',
-                $persen,
-                $transaksi->maks_potongan,
-            );
+            $persen = (int) $items->max('diskon_persen');
 
-            $this->tulisHasilDiskon($items, $hasil);
-        } else {
-            $nominal = min((int) $items->sum('diskon_nilai'), (int) $items->sum('subtotal'));
-            $this->tulisDiskonNominal($items, $nominal);
-        }
+            if ($persen > 0) {
+                // Bawa plafon redeem saat item berubah agar potongan tidak melewati batas.
+                $hasil = $this->diskonEngine->hitung(
+                    (int) $items->sum('subtotal'),
+                    'custom_persen',
+                    $persen,
+                    $transaksi->maks_potongan,
+                );
 
-        return $this->simpanTotal($transaksi, $items);
+                $this->tulisHasilDiskon($items, $hasil);
+            } else {
+                $nominal = min((int) $items->sum('diskon_nilai'), (int) $items->sum('subtotal'));
+                $this->tulisDiskonNominal($items, $nominal);
+            }
+
+            $this->simpanTotal($transaksi, $items);
+        });
+
+        return $transaksi->refresh();
     }
 
     public function terapkanDiskon(Transaksi $transaksi, string $tipe, int $nilai, ?int $maksPotongan = null): Transaksi
     {
-        if ($transaksi->kode_redeem !== null) {
-            throw new ApiException(
-                'diskon_terkunci_redeem',
-                "Transaksi ini sudah redeem '{$transaksi->kode_redeem}', diskon manual tidak bisa ditumpuk di atas diskon reward. Kalau memang perlu diskon lain, batalkan transaksi dan buat baru.",
-                409,
-            );
-        }
+        DB::transaction(function () use ($transaksi, $tipe, $nilai, $maksPotongan) {
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
 
-        $items = $transaksi->detailTransaksi()->get();
-        $subtotal = (int) $items->sum('subtotal');
+            if ($transaksi->kode_redeem !== null) {
+                throw new ApiException(
+                    'diskon_terkunci_redeem',
+                    "Transaksi ini sudah redeem '{$transaksi->kode_redeem}', diskon manual tidak bisa ditumpuk di atas diskon reward. Kalau memang perlu diskon lain, batalkan transaksi dan buat baru.",
+                    409,
+                );
+            }
 
-        $hasil = $this->diskonEngine->hitung($subtotal, $tipe, $nilai, $maksPotongan);
+            $items = $transaksi->detailTransaksi()->get();
+            $subtotal = (int) $items->sum('subtotal');
 
-        $this->tulisHasilDiskon($items, $hasil);
+            $hasil = $this->diskonEngine->hitung($subtotal, $tipe, $nilai, $maksPotongan);
 
-        return $this->simpanTotal($transaksi, $items);
+            $this->tulisHasilDiskon($items, $hasil);
+
+            $this->simpanTotal($transaksi, $items);
+        });
+
+        return $transaksi->refresh();
     }
 
     public function pastikanPending(Transaksi $transaksi): void

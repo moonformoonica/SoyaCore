@@ -76,4 +76,22 @@ class AuthTest extends TestCase
             ->getJson('/api/me')
             ->assertStatus(401);
     }
+
+    public function test_login_dibatasi_rate_limit_429_setelah_lima_percobaan(): void
+    {
+        User::factory()->create(['email' => 'kasir@gressoy.test']);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/login', [
+                'email' => 'kasir@gressoy.test',
+                'password' => 'salah',
+            ])->assertStatus(422);
+        }
+
+        $this->postJson('/api/login', [
+            'email' => 'kasir@gressoy.test',
+            'password' => 'salah',
+        ])->assertStatus(429)
+            ->assertJsonPath('error', 'terlalu_banyak_percobaan');
+    }
 }

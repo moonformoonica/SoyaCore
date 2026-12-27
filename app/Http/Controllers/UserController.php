@@ -12,6 +12,7 @@ use App\Models\Transaksi;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /** Manajemen akun kasir oleh manager. Akun yang sudah punya riwayat hanya boleh dinonaktifkan. */
 class UserController extends Controller
@@ -44,15 +45,23 @@ class UserController extends Controller
     {
         $data = $request->validated();
 
-        $this->pastikanBukanMenguncidiriSendiri($request, $user, $data);
-        $this->pastikanMasihAdaManagerAktif($user, $data);
+        $user = DB::transaction(function () use ($request, $user, $data) {
+            $this->kunciManajemenManager();
 
-        $user->update($data);
+            $user = User::query()->lockForUpdate()->findOrFail($user->getKey());
 
-        // Sanctum tidak cek `is_active` tiap request; cabut semua token saat dinonaktifkan.
-        if (array_key_exists('is_active', $data) && ! $data['is_active']) {
-            $user->tokens()->delete();
-        }
+            $this->pastikanBukanMenguncidiriSendiri($request, $user, $data);
+            $this->pastikanMasihAdaManagerAktif($user, $data);
+
+            $user->update($data);
+
+            // Sanctum tidak cek `is_active` tiap request; cabut semua token saat dinonaktifkan.
+            if (array_key_exists('is_active', $data) && ! $data['is_active']) {
+                $user->tokens()->delete();
+            }
+
+            return $user;
+        });
 
         return response()->json(['user' => $this->profil($user)]);
     }
@@ -70,29 +79,37 @@ class UserController extends Controller
 
     public function destroy(Request $request, User $user): JsonResponse
     {
-        if ($request->user()->id === $user->id) {
-            throw new ApiException(
-                'tidak_bisa_hapus_diri_sendiri',
-                'Akun sendiri tidak bisa dihapus. Minta manager lain yang melakukannya.',
-                422,
-            );
-        }
+        $nama = DB::transaction(function () use ($request, $user) {
+            $this->kunciManajemenManager();
 
-        $this->pastikanMasihAdaManagerAktif($user, ['is_active' => false]);
+            $user = User::query()->lockForUpdate()->findOrFail($user->getKey());
 
-        if ($this->punyaRiwayat($user)) {
-            throw new ApiException(
-                'akun_punya_riwayat',
-                "{$user->nama} sudah pernah tercatat di transaksi atau laporan, jadi tidak bisa dihapus. "
-                    .'Nonaktifkan saja: akunnya tidak bisa login lagi, tapi riwayat penjualannya tetap utuh di laporan.',
-                422,
-            );
-        }
+            if ($request->user()->id === $user->id) {
+                throw new ApiException(
+                    'tidak_bisa_hapus_diri_sendiri',
+                    'Akun sendiri tidak bisa dihapus. Minta manager lain yang melakukannya.',
+                    422,
+                );
+            }
 
-        $nama = $user->nama;
+            $this->pastikanMasihAdaManagerAktif($user, ['is_active' => false]);
 
-        $user->tokens()->delete();
-        $user->delete();
+            if ($this->punyaRiwayat($user)) {
+                throw new ApiException(
+                    'akun_punya_riwayat',
+                    "{$user->nama} sudah pernah tercatat di transaksi atau laporan, jadi tidak bisa dihapus. "
+                        .'Nonaktifkan saja: akunnya tidak bisa login lagi, tapi riwayat penjualannya tetap utuh di laporan.',
+                    422,
+                );
+            }
+
+            $nama = $user->nama;
+
+            $user->tokens()->delete();
+            $user->delete();
+
+            return $nama;
+        });
 
         return response()->json(['message' => "Akun {$nama} dihapus permanen."]);
     }
@@ -129,6 +146,14 @@ class UserController extends Controller
         }
     }
 
+    // Serialisasi perubahan role/status manager di PostgreSQL.
+    private function kunciManajemenManager(): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::select('SELECT pg_advisory_xact_lock(?)', [crc32('manager_aktif')]);
+        }
+    }
+
     /** @param  array<string, mixed>  $data */
     private function pastikanMasihAdaManagerAktif(User $user, array $data): void
     {
@@ -147,6 +172,7 @@ class UserController extends Controller
             ->where('role', 'manager')
             ->where('is_active', true)
             ->whereKeyNot($user->id)
+            ->lockForUpdate()
             ->exists();
 
         if (! $managerAktifLain) {
