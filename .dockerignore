@@ -4,6 +4,9 @@
 .env.*
 !.env.example
 
+# Local SQLite data must never be copied into Docker images.
+database/*.sqlite
+
 .git
 .gitignore
 .gitattributes
