@@ -12,12 +12,8 @@ Route::view('/transaksi', 'manager.transaksi.index')->name('manager.transaksi');
 
 // Menu
 Route::view('/menu', 'manager.menu.index')->name('manager.menu');
-Route::get('/menu/create', function () {
-    return view('manager.menu.create');
-});
-Route::get('/menu/{id}/edit', function ($id) {
-    return view('manager.menu.edit', ['id' => $id]);
-})->name('manager.menu.edit');
+Route::view('/menu/create', 'manager.menu.create');
+Route::view('/menu/{id}/edit', 'manager.menu.edit')->name('manager.menu.edit');
 
 // Loyalty
 Route::view('/loyalty', 'manager.loyalty.index')->name('manager.loyalty');
