@@ -80,8 +80,6 @@
     const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const imgUrl = (file) => '/images/menu/' + encodeURIComponent(file);
     const PLACEHOLDER = imgUrl('Soya Original.png');
-    const BLANK_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='62'/%3E";
-    let thumbObserver = null;
     const isBotol = (ukuran) => typeof ukuran === 'string' && /ml$/i.test(ukuran.trim());
 
     // ==================================================================
@@ -181,21 +179,10 @@
             return;
         }
 
-        if (thumbObserver) {
-            thumbObserver.disconnect();
-            thumbObserver = null;
-        }
-
-        // Muat maksimal 6 gambar awal langsung; sisanya dimuat bertahap saat
-        // mendekati viewport agar tidak membanjiri tunnel ngrok sekaligus.
-        list.innerHTML = rows.map((card, i) => {
+        list.innerHTML = rows.map((card) => {
             const qty = qtyForCard(card);
-            const eager = i < 6 || !('IntersectionObserver' in window);
-            const imgAttrs = eager
-                ? `src="${card.img}"`
-                : `src="${BLANK_IMG}" data-src="${card.img}"`;
             return `<div class="scan-card">
-                <img class="thumb" ${imgAttrs} alt="${card.label}" loading="lazy" decoding="async" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='${PLACEHOLDER}';}else{this.onerror=null;}">
+                <img class="thumb" src="${card.img}" alt="${card.label}" loading="lazy" onerror="this.src='${PLACEHOLDER}'">
                 <div class="info">
                     <div class="cat">${card.kategoriNama}</div>
                     <div class="nama">${card.label}</div>
@@ -206,20 +193,6 @@
                 </button>
             </div>`;
         }).join('');
-
-        const deferredImgs = list.querySelectorAll('img[data-src]');
-        if (deferredImgs.length && 'IntersectionObserver' in window) {
-            thumbObserver = new IntersectionObserver((entries, obs) => {
-                entries.forEach((entry) => {
-                    if (!entry.isIntersecting) return;
-                    const img = entry.target;
-                    img.src = img.dataset.src;
-                    img.removeAttribute('data-src');
-                    obs.unobserve(img);
-                });
-            }, { rootMargin: '150px 0px' });
-            deferredImgs.forEach((img) => thumbObserver.observe(img));
-        }
 
         list.querySelectorAll('.scan-add').forEach((btn) => {
             btn.addEventListener('click', () => onAdd(cards[parseInt(btn.dataset.idx, 10)]));
