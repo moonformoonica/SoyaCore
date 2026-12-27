@@ -11,6 +11,8 @@ use App\Services\SwitchQuery;
 use App\Support\SegmenTreatment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Closure;
 
 class DashboardController extends Controller
 {
@@ -24,87 +26,105 @@ class DashboardController extends Controller
 
     public function meta(): JsonResponse
     {
-        $batas = LaporanTransaksi::query()
-            ->selectRaw('MIN(tanggal) as min_tgl, MAX(tanggal) as max_tgl, COUNT(*) as total_baris')
-            ->first();
+        return $this->cached('meta', [], function (): array {
+            $batas = LaporanTransaksi::query()
+                ->selectRaw('MIN(tanggal) as min_tgl, MAX(tanggal) as max_tgl, COUNT(*) as total_baris')
+                ->first();
 
-        return response()->json([
-            'tanggal_min' => $batas?->min_tgl ? Carbon::parse($batas->min_tgl)->toDateString() : null,
-            'tanggal_max' => $batas?->max_tgl ? Carbon::parse($batas->max_tgl)->toDateString() : null,
-            'total_baris' => (int) ($batas?->total_baris ?? 0),
-            'ukuran' => LaporanTransaksi::query()->whereNotNull('ukuran')->distinct()->orderBy('ukuran')->pluck('ukuran'),
-            'platform' => LaporanTransaksi::query()->whereNotNull('platform')->distinct()->orderBy('platform')->pluck('platform'),
-            'segmen' => RfmQuery::SEGMEN,
-        ]);
+            return [
+                'tanggal_min' => $batas?->min_tgl ? Carbon::parse($batas->min_tgl)->toDateString() : null,
+                'tanggal_max' => $batas?->max_tgl ? Carbon::parse($batas->max_tgl)->toDateString() : null,
+                'total_baris' => (int) ($batas?->total_baris ?? 0),
+                'ukuran' => LaporanTransaksi::query()->whereNotNull('ukuran')->distinct()->orderBy('ukuran')->pluck('ukuran')->all(),
+                'platform' => LaporanTransaksi::query()->whereNotNull('platform')->distinct()->orderBy('platform')->pluck('platform')->all(),
+                'segmen' => RfmQuery::SEGMEN,
+            ];
+        });
     }
 
     public function ringkasan(LaporanRequest $request): JsonResponse
     {
         [$start, $end] = $this->query->resolveWindow($request->startInput(), $request->endInput());
-        $ada = $this->query->adaData($start, $end);
 
-        return $this->envelope($request->grain(), $start, $end, $ada, $this->query->ringkasan($start, $end));
+        return $this->cached('ringkasan', [$start, $end, $request->grain()], function () use ($request, $start, $end): array {
+            $ada = $this->query->adaData($start, $end);
+
+            return $this->envelope($request->grain(), $start, $end, $ada, $this->query->ringkasan($start, $end))->getData(true);
+        });
     }
 
     public function timeSeries(LaporanRequest $request): JsonResponse
     {
         [$start, $end] = $this->query->resolveWindow($request->startInput(), $request->endInput());
-        $ada = $this->query->adaData($start, $end);
+        return $this->cached('time-series', [$start, $end, $request->grain()], function () use ($request, $start, $end): array {
+            $ada = $this->query->adaData($start, $end);
 
-        return $this->envelope($request->grain(), $start, $end, $ada, $this->query->timeSeries($start, $end, $request->grain()));
+            return $this->envelope($request->grain(), $start, $end, $ada, $this->query->timeSeries($start, $end, $request->grain()))->getData(true);
+        });
     }
 
     public function revenueUkuran(LaporanRequest $request): JsonResponse
     {
         [$start, $end] = $this->query->resolveWindow($request->startInput(), $request->endInput());
-        $ada = $this->query->adaData($start, $end);
-
         $sembunyikan = $request->sembunyikanTidakDiketahui();
 
-        return $this->envelope(
-            $request->grain(), $start, $end, $ada,
-            $this->query->revenueUkuran($start, $end, $sembunyikan),
-            'Khusus minuman, dessert & cookies (Cup/Pack) tidak termasuk.',
-            ['ringkasan_golongan' => $this->query->revenueGolongan($start, $end, $sembunyikan)],
-        );
+        return $this->cached('revenue-ukuran', [$start, $end, $request->grain(), $sembunyikan], function () use ($request, $start, $end, $sembunyikan): array {
+            $ada = $this->query->adaData($start, $end);
+
+            return $this->envelope(
+                $request->grain(), $start, $end, $ada,
+                $this->query->revenueUkuran($start, $end, $sembunyikan),
+                'Khusus minuman, dessert & cookies (Cup/Pack) tidak termasuk.',
+                ['ringkasan_golongan' => $this->query->revenueGolongan($start, $end, $sembunyikan)],
+            )->getData(true);
+        });
     }
 
     public function produkTerlaris(LaporanRequest $request): JsonResponse
     {
         [$start, $end] = $this->query->resolveWindow($request->startInput(), $request->endInput());
-        $ada = $this->query->adaData($start, $end);
-        $data = $this->query->produkTerlaris(
-            $start,
-            $end,
-            $request->by(),
-            $request->limitOr(10),
-            $request->arah(),
-            $request->sertakanNol(),
-        );
+        $params = [$start, $end, $request->grain(), $request->by(), $request->limitOr(10), $request->arah(), $request->sertakanNol()];
 
-        return $this->envelope($request->grain(), $start, $end, $ada, $data);
+        return $this->cached('produk-terlaris', $params, function () use ($request, $start, $end): array {
+            $ada = $this->query->adaData($start, $end);
+            $data = $this->query->produkTerlaris(
+                $start,
+                $end,
+                $request->by(),
+                $request->limitOr(10),
+                $request->arah(),
+                $request->sertakanNol(),
+            );
+
+            return $this->envelope($request->grain(), $start, $end, $ada, $data)->getData(true);
+        });
     }
 
     public function platform(LaporanRequest $request): JsonResponse
     {
         [$start, $end] = $this->query->resolveWindow($request->startInput(), $request->endInput());
-        $ada = $this->query->adaData($start, $end);
+        $sembunyikan = $request->sembunyikanTidakDiketahui();
 
-        return $this->envelope(
-            $request->grain(), $start, $end, $ada,
-            $this->query->platform($start, $end, $request->sembunyikanTidakDiketahui()),
-        );
+        return $this->cached('platform', [$start, $end, $request->grain(), $sembunyikan], function () use ($request, $start, $end, $sembunyikan): array {
+            $ada = $this->query->adaData($start, $end);
+
+            return $this->envelope(
+                $request->grain(), $start, $end, $ada,
+                $this->query->platform($start, $end, $sembunyikan),
+            )->getData(true);
+        });
     }
 
     public function loyalty(LaporanRequest $request, LoyaltyService $loyaltyService): JsonResponse
     {
         [$start, $end] = $this->query->resolveWindow($request->startInput(), $request->endInput());
-        $ada = $this->query->adaData($start, $end);
+        return $this->cached('loyalty', [$start, $end, $request->grain(), $request->limitOr(10)], function () use ($request, $start, $end, $loyaltyService): array {
+            $ada = $this->query->adaData($start, $end);
+            $data = $this->query->loyalty($start, $end, $request->limitOr(10));
+            $data['reward_ditukar'] = $loyaltyService->rewardDitukar($start, $end);
 
-        $data = $this->query->loyalty($start, $end, $request->limitOr(10));
-        $data['reward_ditukar'] = $loyaltyService->rewardDitukar($start, $end);
-
-        return $this->envelope($request->grain(), $start, $end, $ada, $data);
+            return $this->envelope($request->grain(), $start, $end, $ada, $data)->getData(true);
+        });
     }
 
     public function rfm(LaporanRequest $request): JsonResponse
@@ -113,21 +133,26 @@ class DashboardController extends Controller
 
         $segmen = $request->validated()['segmen'] ?? null;
 
-        $semua = $this->rfm->semua($start, $end);
-        // Hitung dari semua pelanggan sebelum filter segmen agar donut chart tidak berubah jadi 100%.
-        $ringkasanSegmen = $this->rfm->ringkasanSegmen($semua);
-
         $data = $segmen === null || $segmen === ''
-            ? $semua
-            : array_values(array_filter($semua, fn ($b) => $b['segmen'] === $segmen));
+            ? null
+            : $segmen;
 
-        return response()->json([
-            'periode_label' => $this->rfm->periode($start, $end) ?? self::PERIODE_LABEL,
-            'data_tersedia' => $semua !== [],
-            'ringkasan_segmen' => $ringkasanSegmen,
-            'segmen_treatment' => SegmenTreatment::denganJumlah($ringkasanSegmen),
-            'data' => $data,
-        ]);
+        return $this->cached('rfm', [$start, $end, $data], function () use ($start, $end, $data): array {
+            $semua = $this->rfm->semua($start, $end);
+            // Hitung dari semua pelanggan sebelum filter segmen agar donut chart tidak berubah jadi 100%.
+            $ringkasanSegmen = $this->rfm->ringkasanSegmen($semua);
+            $hasil = $data === null
+                ? $semua
+                : array_values(array_filter($semua, fn ($b) => $b['segmen'] === $data));
+
+            return [
+                'periode_label' => $this->rfm->periode($start, $end) ?? self::PERIODE_LABEL,
+                'data_tersedia' => $semua !== [],
+                'ringkasan_segmen' => $ringkasanSegmen,
+                'segmen_treatment' => SegmenTreatment::denganJumlah($ringkasanSegmen),
+                'data' => $hasil,
+            ];
+        });
     }
 
     public function switch(LaporanRequest $request): JsonResponse
@@ -136,19 +161,21 @@ class DashboardController extends Controller
 
         $rekomendasi = trim((string) ($request->validated()['rekomendasi'] ?? ''));
 
-        $data = $this->switch->semua($start, $end);
+        return $this->cached('switch', [$start, $end, $rekomendasi], function () use ($start, $end, $rekomendasi): array {
+            $data = $this->switch->semua($start, $end);
 
-        if ($rekomendasi !== '') {
-            $data = array_values(array_filter(
-                $data,
-                fn ($b) => mb_stripos($b['rekomendasi'], $rekomendasi) !== false,
-            ));
-        }
+            if ($rekomendasi !== '') {
+                $data = array_values(array_filter(
+                    $data,
+                    fn ($b) => mb_stripos($b['rekomendasi'], $rekomendasi) !== false,
+                ));
+            }
 
-        return response()->json([
-            'periode_label' => $this->switch->periode($start, $end) ?? self::PERIODE_LABEL,
-            'data' => $data,
-        ]);
+            return [
+                'periode_label' => $this->switch->periode($start, $end) ?? self::PERIODE_LABEL,
+                'data' => $data,
+            ];
+        });
     }
 
     /**
@@ -164,5 +191,14 @@ class DashboardController extends Controller
             ...$ekstra,
             'data' => $data,
         ], fn ($v) => $v !== null));
+    }
+
+    /** @param array<int, mixed> $parameters */
+    private function cached(string $operation, array $parameters, Closure $callback): JsonResponse
+    {
+        $key = 'dashboard:v1:'.$operation.':'.hash('sha256', json_encode($parameters, JSON_THROW_ON_ERROR));
+        $payload = Cache::remember($key, now()->addSeconds(15), $callback);
+
+        return response()->json($payload);
     }
 }
