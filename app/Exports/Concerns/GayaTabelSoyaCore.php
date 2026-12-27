@@ -9,63 +9,31 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-/**
- * Gaya tabel bersama untuk seluruh sheet export.
- *
- * SATU TEMPAT, BUKAN PER SHEET. Tujuh sheet yang masing-masing mengatur warna
- * sendiri pasti lambat laun berbeda: satu memakai hijau tua, satu hijau muda,
- * dan file yang sama terbaca seperti disusun dua orang. Warnanya diambil dari
- * tema web SoyaCore supaya file Excel dan layar terlihat satu keluarga:
- * hijau `#2F6B3F` yang sama dengan header tabel Laporan, dan baris belang
- * `#F4F8F2` yang sama dengan latar halaman.
- *
- * Sheet yang memakainya cukup `use GayaTabelSoyaCore` lalu mengimplementasikan
- * {@see WithEvents} dan menyebut `barisHeader()` bila headernya tidak di baris
- * pertama, misalnya karena ada catatan periode di atasnya.
- */
+/** Tema styling tabel bersama untuk seluruh sheet export Excel SoyaCore. */
 trait GayaTabelSoyaCore
 {
     private const HIJAU_TUA = 'FF2F6B3F';
 
     private const HIJAU_MUDA = 'FFF4F8F2';
 
-    /** Latar baris total, sengaja lebih pekat dari baris belang biasa. */
     private const HIJAU_TOTAL = 'FFDDE9DE';
 
     private const ABU_GARIS = 'FFE3E8E3';
 
     private const ABU_TEKS = 'FF6B7280';
 
-    /**
-     * Baris tempat judul kolom berada. Sheet yang menaruh catatan di atas
-     * tabelnya menimpa method ini.
-     */
     protected function barisHeader(): int
     {
         return 1;
     }
 
-    /**
-     * Kolom yang isinya angka, dihitung dari 1. Dipakai untuk rata kanan dan
-     * pemisah ribuan. Sheet yang punya kolom angka menimpa method ini.
-     *
-     * @return list<int>
-     */
+    /** @return list<int> Indeks kolom mulai 1. */
     protected function kolomAngka(): array
     {
         return [];
     }
 
-    /**
-     * Nomor baris DATA yang berisi total (1 = baris pertama sesudah header).
-     *
-     * Baris total yang tampil sama persis dengan baris data di atasnya membuat
-     * angkanya ikut terbaca sebagai transaksi, dan orang yang menjumlahkan
-     * kolom sendiri akan menghitungnya dua kali. Sheet yang punya baris total
-     * menimpa method ini supaya barisnya kelihatan beda.
-     *
-     * @return list<int>
-     */
+    /** @return list<int> Nomor baris data (1 = baris pertama sesudah header). */
     protected function barisTotal(): array
     {
         return [];
@@ -89,7 +57,6 @@ trait GayaTabelSoyaCore
         $barisTerakhir = $sheet->getHighestRow();
         $kolomTerakhir = $sheet->getHighestColumn();
 
-        // Sheet kosong: hanya catatan, tidak ada tabel untuk dihias.
         if ($barisTerakhir < $barisHeader) {
             return;
         }
@@ -103,12 +70,7 @@ trait GayaTabelSoyaCore
 
         $this->rapikanKolom($sheet, $kolomTerakhir);
 
-        // Header ikut tergulir bersama isinya kalau tidak dibekukan, dan
-        // tabel ratusan baris jadi mustahil dibaca di tengah.
         $sheet->freezePane('A'.($barisHeader + 1));
-
-        // Filter kolom supaya manager bisa menyortir sendiri di Excel tanpa
-        // perlu meminta export baru.
         $sheet->setAutoFilter('A'.$barisHeader.':'.$kolomTerakhir.$barisTerakhir);
     }
 
@@ -147,9 +109,6 @@ trait GayaTabelSoyaCore
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
         ]);
 
-        // Baris belang. Dibuat manual, bukan lewat tabel Excel, supaya file
-        // tetap terbaca oleh LibreOffice dan Google Sheets tanpa kehilangan
-        // warnanya.
         for ($baris = $barisHeader + 1; $baris <= $barisTerakhir; $baris++) {
             if (($baris - $barisHeader) % 2 === 0) {
                 $sheet->getStyle('A'.$baris.':'.$kolomTerakhir.$baris)->applyFromArray([
@@ -158,8 +117,6 @@ trait GayaTabelSoyaCore
             }
         }
 
-        // Kolom angka rata kanan dengan pemisah ribuan, supaya digitnya
-        // berbaris dan nilai besar gampang dibandingkan.
         foreach ($this->kolomAngka() as $nomor) {
             $huruf = $this->huruf($nomor);
             if ($huruf > $kolomTerakhir) {
@@ -174,12 +131,7 @@ trait GayaTabelSoyaCore
         $this->gayaBarisTotal($sheet, $barisHeader, $barisTerakhir, $kolomTerakhir);
     }
 
-    /**
-     * Baris total dibedakan lewat huruf tebal, latar sendiri, dan garis atas.
-     * Diterapkan PALING AKHIR supaya menang dari baris belang; kalau tidak,
-     * baris total yang kebetulan jatuh di nomor genap tetap berwarna sama
-     * dengan baris data biasa.
-     */
+    // Diterapkan terakhir agar menimpa warna baris belang.
     private function gayaBarisTotal(Worksheet $sheet, int $barisHeader, int $barisTerakhir, string $kolomTerakhir): void
     {
         foreach ($this->barisTotal() as $nomor) {

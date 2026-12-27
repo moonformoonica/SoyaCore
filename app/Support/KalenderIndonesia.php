@@ -4,18 +4,10 @@ namespace App\Support;
 
 use Illuminate\Support\Carbon;
 
-/**
- * Nama hari dan bulan berbahasa Indonesia untuk label grafik tren.
- *
- * Sengaja di-hardcode, TIDAK memakai `Carbon::locale('id')` maupun
- * `strftime()`: locale Indonesia sering tidak terpasang di container produksi,
- * dan kalau tidak ada, hasilnya diam-diam kembali ke bahasa Inggris. Kegagalan
- * seperti itu tidak melempar error, ia hanya muncul sebagai "Mon, 28 Jul" di
- * dashboard manager, biasanya setelah deploy.
- */
+/** Nama hari/bulan Indonesia eksplisit agar tidak bergantung pada locale container. */
 class KalenderIndonesia
 {
-    /** @var array<int, string> Indeks = ISO day-of-week (1 Senin … 7 Minggu). */
+    /** @var array<int, string> Indeks ISO weekday (1 Senin..7 Minggu). */
     public const HARI = [
         1 => 'Senin',
         2 => 'Selasa',

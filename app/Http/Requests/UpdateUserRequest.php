@@ -5,11 +5,6 @@ namespace App\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/**
- * Manager mengubah akun ORANG LAIN. Untuk akun sendiri jalurnya
- * {@see UpdateProfilRequest} lewat `PATCH /api/me`, di sana role dan status
- * aktif sengaja tidak bisa disentuh.
- */
 class UpdateUserRequest extends FormRequest
 {
     private const FIELD = ['nama', 'email', 'no_telepon', 'role', 'is_active'];

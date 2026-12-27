@@ -9,24 +9,6 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-/**
- * Unduhan halaman Laporan Kasir: SATU sheet berisi tabel yang sedang dilihat
- * manager di layar, bukan seluruh isi {@see LaporanExport}.
- *
- * Sengaja dipisah dari export Laporan. Manager yang menekan Unduh di halaman
- * Laporan Kasir sedang membandingkan kinerja antar akun; menyerahkan file
- * tujuh sheet berisi RFM dan Switch memaksa dia mencari lagi tabel yang tadi
- * sudah ada di depannya.
- *
- * SUMBER DATANYA SAMA PERSIS dengan endpoint yang mengisi tabel di layar
- * ({@see LaporanKasirQuery}), jadi angka di Excel tidak bisa menyimpang dari
- * angka di halaman, dan keduanya ikut rentang tanggal yang sama.
- *
- * Kolom Tunai/QRIS dipecah jadi jumlah transaksi dan nilai rupiah, berbeda
- * dengan layar yang meringkasnya jadi "1× · Rp 41.600". Di Excel gabungan itu
- * akan jadi teks yang tidak bisa dijumlahkan, dan satu-satunya alasan orang
- * mengunduh Excel adalah supaya angkanya bisa dihitung lagi.
- */
 class LaporanKasirExport implements FromArray, WithEvents, WithHeadings, WithTitle
 {
     use GayaTabelSoyaCore;
@@ -48,13 +30,7 @@ class LaporanKasirExport implements FromArray, WithEvents, WithHeadings, WithTit
         return [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
     }
 
-    /**
-     * Baris TOTAL selalu yang terakhir. Tanpa dibedakan, angkanya ikut terbaca
-     * sebagai satu kasir lagi dan orang yang menjumlahkan kolomnya sendiri akan
-     * menghitung seluruh isi tabel dua kali.
-     *
-     * @return list<int>
-     */
+    /** @return list<int> */
     protected function barisTotal(): array
     {
         $jumlah = count($this->hasil()['data']);
@@ -88,9 +64,6 @@ class LaporanKasirExport implements FromArray, WithEvents, WithHeadings, WithTit
         $hasil = $this->hasil();
         $baris = array_map(fn (array $r) => $this->petakan($r['nama'], $r), $hasil['data']);
 
-        // Baris TOTAL ikut diunduh, seperti di layar. Diambil dari `meta`
-        // bawaan backend, bukan dijumlah ulang di sini, supaya angkanya tidak
-        // bisa berbeda dari yang sudah ditampilkan.
         if ($hasil['data'] !== []) {
             $baris[] = $this->petakan('TOTAL', $hasil['meta'] + $this->totalMetode($hasil['data']));
         }
@@ -98,13 +71,7 @@ class LaporanKasirExport implements FromArray, WithEvents, WithHeadings, WithTit
         return $baris;
     }
 
-    /**
-     * Rentang yang benar-benar terwakili file ini, dipakai menyusun nama
-     * filenya. Batas yang tidak diisi manager disimpulkan dari datanya sendiri,
-     * supaya nama file tetap menyebut tanggal alih-alih "Awal Hingga Akhir".
-     *
-     * @return array{0: ?string, 1: ?string}
-     */
+    /** @return array{0: ?string, 1: ?string} */
     public function rentang(): array
     {
         return $this->query->resolveRentang($this->mulai, $this->selesai);
@@ -119,10 +86,6 @@ class LaporanKasirExport implements FromArray, WithEvents, WithHeadings, WithTit
     }
 
     /**
-     * Baris kasir dan baris TOTAL memakai nama kunci yang sama, jadi keduanya
-     * lewat pemetaan ini. Fallback `?? 0` dipasang karena `meta` tidak memuat
-     * seluruh kunci yang dipunyai baris per kasir.
-     *
      * @param  array<string, mixed>  $r
      * @return array<int, int|string|null>
      */
@@ -149,10 +112,6 @@ class LaporanKasirExport implements FromArray, WithEvents, WithHeadings, WithTit
     }
 
     /**
-     * `meta` tidak memuat rincian metode bayar, jadi baris TOTAL menjumlahkan
-     * kolom itu dari baris-barisnya. Sama seperti yang dilakukan halaman
-     * Laporan Kasir di layar.
-     *
      * @param  list<array<string, mixed>>  $baris
      * @return array{rincian_metode_bayar: array<string, array{jumlah: int, total: int}>}
      */

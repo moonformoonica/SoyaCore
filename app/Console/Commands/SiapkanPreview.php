@@ -4,23 +4,7 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 
-/**
- * Menyetel `APP_URL` dan `SOYASCAN_URL` di `.env` ke domain tunnel, lalu
- * mengembalikannya ke alamat lokal setelah selesai.
- *
- * KENAPA PERLU PERINTAH SENDIRI. Dua nilai itu ikut tercetak ke dalam data,
- * bukan cuma dipakai saat merender halaman:
- *
- * - `APP_URL` menjadi dasar `Storage::url()`, jadi alamat gambar QRIS yang
- *   dikirim ke SoyaScan. Kalau isinya masih `127.0.0.1:8000`, tiga orang lain
- *   yang membuka link tunnel akan meminta gambar itu ke komputernya sendiri
- *   dan hanya melihat gambar rusak.
- * - `SOYASCAN_URL` di-encode ke QR menu meja. QR yang dicetak dari sesi
- *   preview akan mengarah ke alamat lokal Monica selamanya.
- *
- * Keduanya gampang lupa dikembalikan, dan lupa itu tidak memunculkan error apa
- * pun sampai ada yang mencetak QR-nya. Karena itu ada `--pulihkan`.
- */
+/** Set `APP_URL` dan `SOYASCAN_URL` di `.env` ke domain tunnel atau kembalikan ke lokal. */
 class SiapkanPreview extends Command
 {
     protected $signature = 'preview:url
@@ -53,13 +37,9 @@ class SiapkanPreview extends Command
 
         file_put_contents($berkas, $isi);
 
-        // Tanpa ini, nilai lama masih dipegang config cache dan perubahannya
-        // seolah tidak terjadi.
         $this->call('config:clear');
 
-        // Saat preview lewat tunnel, `public/hot` (dari `npm run dev`) memaksa
-        // Blade memuat CSS/JS dari `http://[::1]:5173`, yang gagal di perangkat
-        // lain dan diblokir sebagai mixed content di browser HTTPS.
+        // Hapus `public/hot` agar browser HTTPS ngrok memuat aset dari `/build/`, bukan localhost:5173.
         $hot = public_path('hot');
         $hotDihapus = false;
         if (! $this->option('pulihkan') && is_file($hot)) {
@@ -99,9 +79,6 @@ class SiapkanPreview extends Command
             return null;
         }
 
-        // Menerima domain polos maupun URL penuh, dan garis miring di ujung
-        // dibuang: `https://x.ngrok-free.app/` menghasilkan `.../scan` ganda
-        // garis miring yang tidak cocok dengan route mana pun.
         $domain = preg_replace('#^https?://#i', '', $domain);
         $domain = rtrim((string) $domain, '/');
 
@@ -112,8 +89,6 @@ class SiapkanPreview extends Command
     {
         $baris = $kunci.'='.$nilai;
 
-        // Baris yang sudah ada diganti di tempatnya supaya komentar penjelas di
-        // atasnya tidak ikut hilang.
         if (preg_match('/^'.preg_quote($kunci, '/').'=.*$/m', $isi)) {
             return preg_replace('/^'.preg_quote($kunci, '/').'=.*$/m', $baris, $isi);
         }

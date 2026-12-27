@@ -4,18 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Pengaturan Loyalty (M3), memindahkan rate poin dari hardcode
- * LoyaltyService (intdiv(total, 1000)) ke tabel yang bisa diedit manager.
- *
- * Tabel ini SINGLETON: hanya pernah berisi 0 atau 1 baris.
- * - 0 baris  = belum pernah diubah  -> pakai default kode (Rp 1.000/poin),
- *              jadi deploy migration ini TIDAK mengubah perilaku apa pun.
- * - 1 baris  = manager sudah menyetel rate.
- *
- * Sengaja tidak di-seed supaya "nilai bawaan" tetap satu sumber di
- * PengaturanLoyalty::RUPIAH_PER_POIN_DEFAULT, bukan tercecer di migration.
- */
+/** Tabel singleton (0–1 baris) rate earn poin; default di PengaturanLoyalty::RUPIAH_PER_POIN_DEFAULT. */
 return new class extends Migration
 {
     public function up(): void

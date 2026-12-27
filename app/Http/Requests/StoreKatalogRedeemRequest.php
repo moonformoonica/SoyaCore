@@ -7,24 +7,8 @@ use App\Models\Menu;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/**
- * Reward baru buatan manager.
- *
- * DUA BENTUK REWARD, DAN FIELD WAJIBNYA BEDA. Aturannya dipasang bersyarat
- * lewat `required_if` alih-alih dilonggarkan jadi `nullable` semua: voucher
- * diskon tanpa `persen` dan reward gratis menu tanpa `menu_id` sama-sama
- * tersimpan diam-diam lalu gagal justru di depan pelanggan saat kasir mencoba
- * menukarkannya.
- *
- * MENU DIPILIH LEWAT `menu_id`, BUKAN DIKETIK NAMANYA. LoyaltyService mencari
- * menu hadiah berdasarkan nama menu + nama kategori, jadi satu salah ketik
- * menghasilkan reward yang tampil rapi di katalog tapi tidak pernah bisa
- * ditukarkan. Dengan id, nama dan kategorinya disalin dari baris menu yang
- * benar-benar ada.
- */
 class StoreKatalogRedeemRequest extends FormRequest
 {
-    /** Batas panjang label supaya tetap muat di kartu katalog dan struk. */
     public const LABEL_MAX = 60;
 
     public function authorize(): bool
@@ -48,9 +32,6 @@ class StoreKatalogRedeemRequest extends FormRequest
             ],
 
             'persen' => ['required_if:tipe,diskon', 'integer', 'min:1', 'max:100'],
-            // Plafon potongan wajib. Diskon persen tanpa plafon berarti satu
-            // pesanan besar bisa memotong berapa pun, dan itu risiko yang tidak
-            // pernah dipilih siapa-siapa secara sadar.
             'maks_potongan' => ['required_if:tipe,diskon', 'integer', 'min:1'],
             'min_subtotal' => ['nullable', 'integer', 'min:0'],
 

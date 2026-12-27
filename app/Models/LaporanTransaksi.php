@@ -6,13 +6,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * Kolom tabel dideklarasikan sebagai PHPDoc karena Eloquent melayaninya lewat
- * `__get()`, bukan sebagai properti PHP sungguhan. Tanpa anotasi ini setiap
- * `$row->kode` ditandai analyzer sebagai properti tak dikenal (bertipe `mixed`),
- * dan yang lebih merepotkan: `$row->tanggal->format(...)` ikut tertandai karena
- * tipenya tidak diketahui, sehingga peringatan asli tenggelam di antara puluhan
- * peringatan palsu. Autocomplete nama kolom juga jadi jalan.
- *
  * @property int $id
  * @property string $kode
  * @property Carbon $tanggal
@@ -54,12 +47,7 @@ class LaporanTransaksi extends Model
         'catatan',
     ];
 
-    /**
-     * Prefix `kode` untuk baris hasil proyeksi transaksi POS SoyaCore.
-     * Baris impor CSV historis berawalan `TR-`, jadi keduanya hidup
-     * berdampingan di satu tabel tanpa saling menimpa, dan `laporan:proyeksi-ulang`
-     * bisa menulis ulang miliknya sendiri tanpa menyentuh data lama.
-     */
+    /** Prefix baris proyeksi POS; impor CSV historis berawalan `TR-`. */
     public const PREFIX_POS = 'TRX-';
 
     protected $casts = [

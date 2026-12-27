@@ -4,37 +4,10 @@ namespace App\Support;
 
 use App\Services\RfmQuery;
 
-/**
- * Pola treatment tiap segmen RFM.
- *
- * MASALAH YANG DISELESAIKAN. `GET /api/dashboard/rfm` sebelumnya hanya
- * mengembalikan nama segmen dan jumlah anggotanya. Manager jadi tahu siapa
- * masuk segmen mana, tapi tidak tahu harus berbuat apa, dan segmentasi yang
- * tidak berujung tindakan sama saja dengan tidak ada.
- *
- * SUMBER ANGKA REWARD. Kode reward di sini menunjuk katalog nyata di
- * {@see LoyaltyRedemptionCatalog}, bukan saran umum, supaya rekomendasinya
- * langsung bisa dieksekusi kasir tanpa menerjemahkan apa pun.
- *
- * YANG PALING MUDAH SALAH: segmen Loyal justru TIDAK diberi diskon. Mereka
- * sudah membeli tanpa insentif, jadi diskon di sana tidak mengubah perilaku,
- * ia hanya memotong margin dari penjualan yang toh akan tetap terjadi. Anggaran
- * diskon dihemat untuk segmen yang perilakunya memang masih bisa digeser.
- *
- * BUKAN MESIN OTOMATIS. Class ini hanya menyajikan polanya. Tidak ada
- * pengiriman promo otomatis, eksekusinya manual lewat WhatsApp dan itu
- * keputusan manager.
- */
+/** Pola rekomendasi treatment tiap segmen RFM (eksekusi manual oleh manager). */
 class SegmenTreatment
 {
-    /**
-     * Kunci HARUS sama persis dengan nilai yang dihasilkan
-     * {@see RfmQuery::segmen()}. Ketidakcocokan satu huruf membuat segmen itu
-     * kehilangan treatment-nya tanpa error apa pun, cuma kolom kosong di
-     * dashboard.
-     *
-     * @var array<string, array<string, mixed>>
-     */
+    /** @var array<string, array<string, mixed>> Kunci harus cocok dengan RfmQuery::SEGMEN. */
     private const PETA = [
         'Loyal' => [
             'prioritas' => 1,
@@ -84,13 +57,7 @@ class SegmenTreatment
         ],
     ];
 
-    /**
-     * Treatment satu segmen. Segmen yang tidak dikenal mengembalikan `null`,
-     * BUKAN entri kosong, supaya pemanggil bisa membedakan "belum ada polanya"
-     * dari "polanya kosong".
-     *
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     public static function untuk(string $segmen): ?array
     {
         $item = self::PETA[$segmen] ?? null;
@@ -98,15 +65,7 @@ class SegmenTreatment
         return $item === null ? null : ['segmen' => $segmen] + $item;
     }
 
-    /**
-     * Seluruh segmen, terurut prioritas penanganan.
-     *
-     * Mengikuti {@see RfmQuery::SEGMEN} sebagai daftar induk supaya segmen baru
-     * yang ditambahkan di sana langsung ketahuan belum punya treatment (muncul
-     * sebagai entri hilang di sini), bukan diam-diam tidak pernah tampil.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public static function semua(): array
     {
         $hasil = [];
@@ -125,13 +84,6 @@ class SegmenTreatment
     }
 
     /**
-     * Ringkasan segmen yang sudah ditempeli treatment-nya, bentuk yang dipakai
-     * kartu segmen di dashboard.
-     *
-     * Segmen dengan nol anggota tetap ikut: manager perlu melihat bahwa
-     * "Butuh Perhatian" kosong, dan itu kabar baik yang hilang kalau barisnya
-     * tidak muncul sama sekali.
-     *
      * @param  array<string, int>  $jumlahPerSegmen
      * @return list<array<string, mixed>>
      */

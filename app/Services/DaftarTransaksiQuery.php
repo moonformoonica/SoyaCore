@@ -10,14 +10,7 @@ use App\Support\PolaCari;
 use App\Support\WaktuToko;
 use Illuminate\Database\Eloquent\Builder;
 
-/**
- * Menyusun query daftar transaksi manager dari filter yang sudah tervalidasi.
- *
- * Dipisah dari controller karena dua alasan: filternya belasan buah, dan
- * ringkasan `meta` harus dihitung dari query yang SAMA persis dengan yang
- * menghasilkan daftarnya. Kalau keduanya dibangun terpisah, angka ringkasan
- * bisa menyimpang dari baris yang terlihat tanpa ada yang menyadarinya.
- */
+/** Query builder daftar transaksi manager agar daftar dan ringkasan `meta` memakai filter identik. */
 class DaftarTransaksiQuery
 {
     public function bangun(IndexTransaksiRequest $request): Builder
@@ -32,12 +25,7 @@ class DaftarTransaksiQuery
         return $query;
     }
 
-    /**
-     * Ringkasan hasil TERFILTER, bukan seluruh tabel. Inilah yang membuat
-     * filter berguna buat manager: angkanya ikut berubah, bukan cuma daftarnya.
-     *
-     * @return array{jumlah_transaksi: int, total_omzet: int, total_qty: int}
-     */
+    /** @return array{jumlah_transaksi: int, total_omzet: int, total_qty: int} */
     public function ringkasan(Builder $base): array
     {
         $agregat = $base->clone()
@@ -53,12 +41,7 @@ class DaftarTransaksiQuery
         ];
     }
 
-    /**
-     * Batas hari dihitung dalam WIB lewat {@see WaktuToko}, bukan
-     * `whereDate()`. `whereDate()` memakai `config('app.timezone')` yang masih
-     * UTC, sehingga transaksi pagi (sebelum 07.00 WIB) jatuh ke tanggal
-     * sebelumnya, dan manager yang membuka "hari ini" tidak melihatnya.
-     */
+    // Pakai batas WIB via WaktuToko, bukan whereDate() (timezone app = UTC).
     private function filterTanggal(Builder $query, IndexTransaksiRequest $request): void
     {
         [$mulai, $selesai] = $request->rentang();
@@ -111,11 +94,6 @@ class DaftarTransaksiQuery
             $query->where('dibayar_oleh', (int) $dibayarOleh);
         }
 
-        // Alias lama, dipakai kartu statistik kasir yang sudah jalan.
-        // Diperlakukan sebagai `dibayar_oleh` karena ke akun itulah penjualan
-        // dihitung, dengan fallback ke pembuat untuk transaksi yang belum
-        // dibayar, kalau tidak, pesanan pending kasir itu sendiri menghilang
-        // dari kartunya.
         $userId = $request->nilai('user_id');
         if ($userId !== null) {
             $id = (int) $userId;
@@ -127,21 +105,6 @@ class DaftarTransaksiQuery
         }
     }
 
-    /**
-     * `cari` mencocokkan kode pesanan, nama customer, atau nomor WA customer,
-     * satu kotak pencarian untuk ketiganya, karena manager tidak selalu tahu
-     * yang mana yang dia pegang.
-     *
-     * Nomor WA dicocokkan lewat {@see NomorWa::kandidatCari()} sehingga
-     * keduanya bekerja:
-     *
-     * - **nomor lengkap** dalam ejaan apa pun (`0812…`, `+62 812…`, `62812…`)
-     * - **potongan nomor**, termasuk 4 digit terakhir (`8122`), inilah yang
-     *   dipakai kasir/manager saat pelanggan hanya menyebut ekor nomornya
-     *
-     * Pola teks lewat {@see PolaCari} supaya case-insensitive di PostgreSQL dan
-     * wildcard yang diketik user tidak bocor jadi wildcard LIKE.
-     */
     private function filterPencarian(Builder $query, IndexTransaksiRequest $request): void
     {
         $cari = $request->nilai('cari');

@@ -23,9 +23,8 @@ class OrderController extends Controller
         $payload = [
             'kode_pesanan' => $transaksi->kode_pesanan,
             'status' => $transaksi->status,
-            // PERUBAHAN KONTRAK: `nomor_meja` sudah tidak ada lagi di response.
             'total' => $transaksi->total,
-            'metode_bayar' => $transaksi->metode_bayar, // null kalau pelanggan tidak memilih
+            'metode_bayar' => $transaksi->metode_bayar,
 
             'items' => $transaksi->detailTransaksi->map(fn ($d) => [
                 'nama_menu' => $d->menu->nama,
@@ -41,9 +40,6 @@ class OrderController extends Controller
             'pesan' => "Pesanan diterima! Silakan bayar di kasir (Cash/QRIS) dengan menyebutkan kode pesanan {$transaksi->kode_pesanan}.",
         ];
 
-        // Disertakan HANYA saat pembayarannya QRIS, supaya halaman pembayaran
-        // SoyaScan bisa langsung menampilkan gambarnya tanpa request kedua.
-        // `null` isinya kalau manager belum pernah mengunggah QRIS-nya.
         if ($transaksi->metode_bayar === 'qris') {
             $payload['qris_url'] = PengaturanToko::current()->qrisUrl();
         }
@@ -51,32 +47,12 @@ class OrderController extends Controller
         return response()->json($payload, 201);
     }
 
-    /**
-     * Status sebuah pesanan. Dipanggil berulang oleh layar "Menunggu
-     * Pembayaran" di SoyaScan (tiap 4 detik) supaya layar pelanggan berubah
-     * sendiri begitu kasir menandai lunas.
-     *
-     * SENGAJA HANYA MENGEMBALIKAN `status`, tidak lebih. Kode pesanan pendek
-     * dan berurutan (`#A01`, `#A02`, `#K001`), jadi siapa pun bisa menebaknya
-     * dari luar tanpa pernah memesan. Karena endpoint ini publik tanpa auth,
-     * nama pelanggan, nomor WA, dan rincian item TIDAK boleh ikut di sini.
-     * Kalau suatu saat SoyaScan butuh rincian pesanan setelah lunas, itu harus
-     * lewat jalur lain yang mengikat pelanggan ke pesanannya (mis. token
-     * sekali pakai yang dikembalikan `POST /api/order`), bukan dengan menambah
-     * field di sini.
-     *
-     * Nilai `status` yang mungkin muncul: `pending`, `lunas`, `batal`,
-     * `batal_sebagian`.
-     */
+    // Endpoint publik tanpa auth: kembalikan status saja agar tidak membocorkan data pelanggan.
     public function status(string $kodePesanan): JsonResponse
     {
         $kode = KodePesanan::normalisasi($kodePesanan);
 
-        // Penomoran di-reset tiap hari (lihat OrderService dan
-        // TransaksiService), jadi `#A01` hari ini dan `#A01` kemarin
-        // dua-duanya ada di tabel. Yang dimaksud pemanggil selalu yang
-        // terbaru. Tanpa pengurutan ini, `first()` mengembalikan status
-        // pesanan kemarin dan layar pelanggan langsung salah.
+        // Ambil baris terbaru karena kode pesanan di-reset tiap minggu.
         $transaksi = Transaksi::query()
             ->where('kode_pesanan', $kode)
             ->orderByDesc('id')

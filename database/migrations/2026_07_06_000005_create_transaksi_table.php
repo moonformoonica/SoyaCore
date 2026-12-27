@@ -6,13 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     *
-     * Sesuai ERD revisi: tabel transaksi hanya menyimpan agregat `total`.
-     * Atribut nomor_meja, sumber, platform, subtotal, diskon_persen,
-     * diskon_nilai, dan catatan berada di tabel detail_transaksi.
-     */
     public function up(): void
     {
         Schema::create('transaksi', function (Blueprint $table) {

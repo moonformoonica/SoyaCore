@@ -4,16 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * QRIS statis milik merchant, untuk ditampilkan di halaman pembayaran SoyaScan.
- *
- * Menyimpan PATH pada disk `public`, bukan berkasnya, supaya baris pengaturan
- * tetap ringan dan berkasnya bisa dilayani langsung oleh web server lewat
- * `php artisan storage:link`.
- *
- * Backend tidak memvalidasi, membaca, atau memproses pembayaran apa pun dari
- * gambar ini. Ia betul-betul hanya gambar.
- */
+/** Path relatif gambar QRIS statis merchant pada disk `public`. */
 return new class extends Migration
 {
     public function up(): void

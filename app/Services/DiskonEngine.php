@@ -9,10 +9,6 @@ class DiskonEngine
     public const PRESET_PERSEN = [10, 20, 50];
 
     /**
-     * `$maksPotongan` null (bawaan) = tanpa plafon, jadi diskon manual kasir
-     * berperilaku persis seperti sebelum plafon ada. Plafon hanya dipakai
-     * diskon yang berasal dari redeem poin.
-     *
      * @return array{diskon_persen: int, diskon_nilai: int}
      */
     public function hitung(int $subtotal, string $tipe, int $nilai, ?int $maksPotongan = null): array
@@ -32,10 +28,7 @@ class DiskonEngine
     }
 
     /**
-     * Begitu plafon mengikat, diskonnya bukan persen murni lagi, ia jadi
-     * potongan nominal. Bentuk hasilnya ikut berubah supaya pemanggil menulis
-     * potongan yang sudah dipotong plafon ke tiap item, bukan menghitung ulang
-     * persen di subtotal yang sudah membesar.
+     * Saat plafon mengikat, ubah jadi potongan nominal agar tidak dihitung ulang sebagai persen.
      *
      * @param  array{diskon_persen: int, diskon_nilai: int}  $hasil
      * @return array{diskon_persen: int, diskon_nilai: int}

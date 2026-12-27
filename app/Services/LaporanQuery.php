@@ -15,46 +15,19 @@ class LaporanQuery
 {
     private const UKURAN_NON_MINUMAN = ['Cup', 'Pack'];
 
-    /**
-     * Grain yang mengagregasi per NAMA HARI, bukan per tanggal: seluruh Senin
-     * dijumlahkan menjadi satu bucket.
-     *
-     * Menjawab pertanyaan yang berbeda dari grain `harian`. `harian` menjawab
-     * "bagaimana penjualan bergerak dari hari ke hari", grain ini menjawab
-     * "hari apa yang paling ramai".
-     */
+    /** Mengagregasi per nama hari (seluruh Senin digabung jadi satu bucket). */
     public const GRAIN_HARI_DALAM_MINGGU = 'hari_dalam_minggu';
 
     public const ARAH_TERTINGGI = 'tertinggi';
 
     public const ARAH_TERENDAH = 'terendah';
 
-    /**
-     * Label untuk baris yang nilai pengelompokannya kosong (`NULL` atau string
-     * kosong). Tanpa label, frontend menerima key kosong dan chart-nya
-     * merendernya sebagai batang tak bernama, inilah bucket "other" yang
-     * diminta hilang.
-     *
-     * Datanya TIDAK dihapus dari database: menyembunyikannya adalah keputusan
-     * tampilan, dan angka ringkasan harus tetap bisa direkonsiliasi dengan
-     * total keseluruhan.
-     */
+    /** Label untuk baris dengan nilai pengelompokan NULL atau string kosong. */
     public const LABEL_TIDAK_DIKETAHUI = 'Tidak diketahui';
 
-    /**
-     * Filter kasir opsional. Diterapkan di {@see self::base()} supaya SATU
-     * sekali pasang otomatis berlaku ke seluruh agregasi, ringkasan, time
-     * series, revenue per ukuran, produk terlaris, tanpa tiap method perlu
-     * tahu ada filter ini.
-     */
     private ?int $kasirUserId = null;
 
-    /**
-     * Salinan yang tersaring ke satu akun kasir. Mengembalikan instance baru,
-     * bukan mengubah yang ini: LaporanQuery diinject ke controller dari
-     * container, dan menyimpan state filter di sana akan bocor ke request lain
-     * pada worker yang sama.
-     */
+    // Clone agar state filter tidak bocor ke request lain.
     public function untukKasir(?int $kasirUserId): self
     {
         $klon = clone $this;
@@ -143,34 +116,12 @@ class LaporanQuery
         return array_values($buckets);
     }
 
-    /**
-     * Tren per NAMA HARI: seluruh Senin dijumlahkan menjadi satu bucket.
-     *
-     * Ditulis sebagai jalur tersendiri, bukan menumpang mesin bucket tanggal di
-     * atas. Mesin itu berasumsi setiap key adalah tanggal yang bisa di-parse
-     * dan di-increment (lihat {@see self::awalBucket()} dan
-     * {@see self::isiPeriodeKosong()}), sementara key di sini adalah nomor hari
-     * 1-7. Memaksakannya lewat sana berarti menambah cabang khusus di empat
-     * method sekaligus.
-     *
-     * KENAPA ADA `rata_rata_per_hari`. Total mentah antar hari TIDAK sebanding:
-     * dalam rentang 9 minggu, sebuah hari bisa muncul 9 kali sementara hari
-     * lain 10 kali, semata karena posisi tanggal awal dan akhir. Membaca total
-     * mentah membuat hari yang kebetulan muncul lebih sering terlihat lebih
-     * ramai padahal tidak. Pembaginya jumlah kemunculan hari itu di KALENDER
-     * rentang tersebut, bukan jumlah hari yang ada transaksinya, supaya hari
-     * buka yang nihil penjualan tetap ikut menekan rata-ratanya.
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private function timeSeriesHariDalamMinggu(?string $start, ?string $end): array
     {
         $rows = $this->base($start, $end)->get(['tanggal', 'total', 'qty']);
 
         if ($rows->isEmpty()) {
-            // Konsisten dengan isiPeriodeKosong(): rentang tanpa data sama
-            // sekali mengembalikan array kosong, bukan tujuh batang nol yang
-            // menyamarkan bahwa memang tidak ada datanya.
             return [];
         }
 
@@ -207,20 +158,12 @@ class LaporanQuery
                 : 0;
         }
 
-        // Kunci 1-7 mengikuti ISO (Senin=1), jadi ksort() menghasilkan urutan
-        // Senin sampai Minggu. Mengurutkan berdasarkan nama hari akan
-        // menghasilkan Jumat, Kamis, Minggu, Rabu, Sabtu, Selasa, Senin.
         ksort($buckets);
 
         return array_values($buckets);
     }
 
-    /**
-     * Berapa kali tiap hari (ISO 1-7) muncul di kalender antara dua tanggal,
-     * inklusif di kedua ujung.
-     *
-     * @return array<int, int>
-     */
+    /** @return array<int, int> */
     private function kemunculanHari(string $start, string $end): array
     {
         $kursor = Carbon::parse($start)->startOfDay();
@@ -242,11 +185,7 @@ class LaporanQuery
     public function revenueUkuran(?string $start, ?string $end, bool $sembunyikanTidakDiketahui = false): array
     {
         $rows = $this->base($start, $end)
-            // Dessert & cookies (`Cup`/`Pack`) sengaja di luar cakupan endpoint
-            // ini. Baris ber-`ukuran` NULL adalah hal ketiga, ukurannya
-            // memang tidak terekam, dan harus tetap ikut supaya totalnya bisa
-            // direkonsiliasi. `NOT IN` sendirian membuangnya diam-diam, karena
-            // `NULL NOT IN (...)` bernilai NULL, bukan true.
+            // Sertakan ukuran NULL agar total tetap bisa direkonsiliasi (NULL NOT IN mengembalikan NULL).
             ->where(fn (Builder $q) => $q
                 ->whereNull('ukuran')
                 ->orWhereNotIn('ukuran', self::UKURAN_NON_MINUMAN))
@@ -263,10 +202,6 @@ class LaporanQuery
                 'jumlah_transaksi' => (int) $r->jumlah_transaksi,
             ],
             $sembunyikanTidakDiketahui,
-            // Impor CSV menulis `250 ml`, katalog menu menulis `250ml`. Tanpa
-            // penyeragaman ini keduanya tampil sebagai dua batang terpisah, dan
-            // pertanyaan "ukuran berapa ml yang paling sering keluar" terjawab
-            // salah, satu ukuran terbelah jadi dua potongan kecil.
             GolonganUkuran::labelBaku(...),
         );
 
@@ -288,12 +223,7 @@ class LaporanQuery
     }
 
     /**
-     * Total per golongan (cup / botol / lainnya) untuk sebuah rentang.
-     *
-     * Dihitung dari hasil {@see self::revenueUkuran()} yang sama, BUKAN dengan
-     * query terpisah. Dua query yang menjawab pertanyaan yang sama pasti akan
-     * lepas sinkron begitu salah satunya diubah, dan gejalanya berupa subtotal
-     * yang tidak sama dengan penjumlahan barisnya di halaman yang sama.
+     * Dihitung dari {@see self::revenueUkuran()} agar subtotal tidak menyimpang.
      *
      * @return list<array<string, mixed>>
      */
@@ -316,9 +246,6 @@ class LaporanQuery
             $total[$golongan]['total_revenue'] += $baris['total_revenue'];
             $total[$golongan]['jumlah_transaksi'] += $baris['jumlah_transaksi'];
 
-            // Barisnya sudah terurut jumlah terjual menurun di dalam golongan,
-            // jadi yang pertama masuk adalah yang paling sering keluar. Inilah
-            // angka yang diminta: "ukuran berapa ml yang paling sering keluar".
             $total[$golongan]['ukuran_terlaris'] ??= $baris['ukuran'];
         }
 
@@ -326,11 +253,6 @@ class LaporanQuery
     }
 
     /**
-     * Porsi tiap ukuran DI DALAM golongannya sendiri, bukan terhadap seluruh
-     * penjualan. Porsi inilah yang menjawab "ukuran berapa ml yang paling
-     * sering keluar", karena membandingkan 250ml dengan Reguler tidak berarti
-     * apa-apa, keduanya kemasan yang berbeda peruntukan.
-     *
      * @param  list<array<string, mixed>>  $hasil
      * @return list<array<string, mixed>>
      */
@@ -353,10 +275,6 @@ class LaporanQuery
     }
 
     /**
-     * Golongan lebih dulu (cup, botol, lainnya), lalu jumlah terjual MENURUN di
-     * dalam golongan itu, supaya ukuran yang paling sering keluar terbaca di
-     * baris pertama tanpa perlu dicari.
-     *
      * @param  list<array<string, mixed>>  $hasil
      * @return list<array<string, mixed>>
      */
@@ -380,11 +298,7 @@ class LaporanQuery
     }
 
     /**
-     * @return list<array<string, mixed>>
-     */
-    /**
-     * @param  string  $arah  {@see self::ARAH_TERTINGGI} (terlaris) atau
-     *                        {@see self::ARAH_TERENDAH} (kurang diminati).
+     * @param  string  $arah  {@see self::ARAH_TERTINGGI} atau {@see self::ARAH_TERENDAH}.
      * @param  bool  $sertakanNol  Ikutkan menu aktif yang belum pernah terjual.
      * @return list<array<string, mixed>>
      */
@@ -417,14 +331,7 @@ class LaporanQuery
     }
 
     /**
-     * Pengurutan dan pemotongan dilakukan di PHP, bukan lewat `ORDER BY ...
-     * LIMIT` di SQL.
-     *
-     * Alasannya bukan selera: begitu `sertakan_nol` aktif, daftar menu tanpa
-     * penjualan digabungkan setelah query, jadi SQL tidak pernah melihat baris
-     * itu dan pemotongannya akan salah. Menaruh pengurutan di satu tempat untuk
-     * kedua mode menjamin urutan dan tie-breaker-nya identik. Jumlah barisnya
-     * kecil, satu baris per kombinasi produk+rasa, bukan per transaksi.
+     * Diurutkan di PHP karena menu tanpa penjualan (`sertakan_nol`) baru digabung setelah query.
      *
      * @param  list<array<string, mixed>>  $hasil
      * @return list<array<string, mixed>>
@@ -443,11 +350,7 @@ class LaporanQuery
                 return $selisih;
             }
 
-            // Tie-breaker WAJIB, bukan kerapian. Di daftar terendah sangat
-            // banyak produk bernilai sama (belasan produk sama-sama qty 1);
-            // tanpa pengurutan kedua, urutan batang ditentukan database dan
-            // berubah-ubah tiap kali halaman dimuat, sehingga chart terlihat
-            // bergoyang padahal datanya tidak berubah.
+            // Tie-breaker stabil agar urutan produk bernilai sama tidak berubah antar request.
             return [$a['nama_produk'], (string) $a['rasa']]
                 <=> [$b['nama_produk'], (string) $b['rasa']];
         });
@@ -456,19 +359,6 @@ class LaporanQuery
     }
 
     /**
-     * Menu aktif yang TIDAK punya satu pun baris penjualan di rentang ini,
-     * ditambahkan dengan qty 0.
-     *
-     * Tanpa ini, grafik "kurang diminati" tidak pernah bisa benar: menu yang
-     * tak pernah laku sama sekali tidak punya baris di `laporan_transaksi`,
-     * sehingga justru yang paling kurang diminati adalah yang tidak kelihatan.
-     * Gejalanya, batang terendah di grafik bernilai 1, bukan 0, dan itu terbaca
-     * seolah semua menu laku.
-     *
-     * Digabungkan di PHP karena `laporan_transaksi` menyimpan nama produk
-     * sebagai teks (snapshot), tanpa foreign key ke `menu`, jadi tidak ada
-     * kolom yang bisa di-JOIN dengan aman.
-     *
      * @param  list<array<string, mixed>>  $hasil
      * @return list<array<string, mixed>>
      */
@@ -479,9 +369,6 @@ class LaporanQuery
             $sudahAda[$this->kunciProduk($baris['nama_produk'], $baris['rasa'])] = true;
         }
 
-        // Satu menu punya beberapa baris (satu per ukuran) dengan nama & rasa
-        // yang sama, sementara laporan mengelompokkan per nama+rasa. Penjaga
-        // $sudahAda sekaligus membuang duplikat itu.
         foreach (Menu::query()->where('is_active', true)->get(['nama', 'rasa']) as $menu) {
             $kunci = $this->kunciProduk((string) $menu->nama, $menu->rasa);
 
@@ -592,13 +479,7 @@ class LaporanQuery
         };
     }
 
-    /**
-     * `periode` (key mentah) TIDAK dihapus, ia yang dipakai sorting dan
-     * sebagai key stabil di frontend. `periode_label` dan `hari` ditambahkan di
-     * sebelahnya sebagai teks siap tampil.
-     *
-     * @return array{periode: string, periode_label: string, hari: ?string, revenue: int, transaksi: int, qty: int}
-     */
+    /** @return array{periode: string, periode_label: string, hari: ?string, revenue: int, transaksi: int, qty: int} */
     private function bucketKosong(string $key, string $grain): array
     {
         $awal = $this->awalBucket($key, $grain);
@@ -611,8 +492,6 @@ class LaporanQuery
                 'tahunan' => $key,
                 default => KalenderIndonesia::labelHarian($awal),
             },
-            // Nama hari hanya bermakna pada grain harian. Bucket mingguan
-            // mencakup tujuh hari sekaligus, jadi mengisinya akan menyesatkan.
             'hari' => $grain === 'harian' ? KalenderIndonesia::namaHari($awal) : null,
             'revenue' => 0,
             'transaksi' => 0,
@@ -630,27 +509,15 @@ class LaporanQuery
     }
 
     /**
-     * Hari (atau minggu/bulan/tahun) tanpa transaksi tetap dikeluarkan sebagai
-     * bucket bernilai 0, bukan dilewati. Grafik tren yang melompati hari kosong
-     * menyambung dua titik yang berjauhan dan membaca naik-turun yang tidak
-     * pernah terjadi.
-     *
      * @param  array<string, array<string, mixed>>  $buckets
      * @return array<string, array<string, mixed>>
      */
     private function isiPeriodeKosong(array $buckets, ?string $start, ?string $end, string $grain): array
     {
-        // Rentang yang sama sekali tidak punya transaksi tetap mengembalikan
-        // array kosong, bukan deretan bucket bernilai 0. Yang dibutuhkan grafik
-        // adalah hari kosong DI ANTARA hari yang ada isinya; membangun grafik
-        // rata nol untuk rentang tanpa data sama sekali cuma menyembunyikan
-        // fakta itu, dan `data_tersedia: false` sudah menyampaikannya.
         if ($buckets === []) {
             return [];
         }
 
-        // Batas dari filter kalau ada; kalau tidak, dari data yang benar-benar
-        // ada.
         $start ??= min(array_keys($buckets));
         $end ??= max(array_keys($buckets));
 
@@ -674,22 +541,11 @@ class LaporanQuery
     }
 
     /**
-     * Menggabungkan baris ber-nilai kosong (`NULL` maupun string kosong)
-     * menjadi satu bucket berlabel {@see self::LABEL_TIDAK_DIKETAHUI}.
-     *
-     * Digabung di PHP, bukan dengan `COALESCE` di SQL, karena NULL dan '' bisa
-     * sama-sama ada dan `GROUP BY` menghasilkan dua baris terpisah untuk hal
-     * yang sama.
+     * Gabungkan nilai NULL dan '' menjadi satu bucket LABEL_TIDAK_DIKETAHUI.
      *
      * @param  Collection<int, Model>  $rows
      * @param  callable(mixed): array<string, int>  $angka
-     * @param  ?callable(?string): ?string  $normalisasi  Menyeragamkan ejaan
-     *                                                    sebelum dikelompokkan.
-     *                                                    `null` = pakai apa
-     *                                                    adanya, dipakai kolom
-     *                                                    yang sudah dinormalkan
-     *                                                    saat ditulis (mis.
-     *                                                    `platform`).
+     * @param  ?callable(?string): ?string  $normalisasi
      * @return array<string, array<string, int>>
      */
     private function gabungBucketTidakDiketahui(
@@ -710,8 +566,6 @@ class LaporanQuery
 
             $kosong = $nilai === null || trim((string) $nilai) === '';
 
-            // Dibuang SEBELUM diakumulasi, supaya ia juga tidak ikut
-            // menghitung persentase di sisi frontend maupun total di sini.
             if ($kosong && $sembunyikan) {
                 continue;
             }
