@@ -35,7 +35,7 @@
                 GresSOY.
             </p>
             <div id="loginError" class="auth-error" role="alert" aria-live="polite" style="display:none;"></div>
-            <form id="loginForm" onsubmit="return false;">
+            <form id="loginForm" method="POST" action="/api/login">
                 <!-- EMAIL -->
                 <div class="input-group">
                     <label for="email">Email</label>
