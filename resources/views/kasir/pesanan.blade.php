@@ -57,7 +57,7 @@
                         </svg>
                         <input type="text" id="custSearch" placeholder="Cari Pelanggan (nama / No. WhatsApp)">
                     </div>
-                    <button type="button" id="custAddBtn" class="pes-cust-add-btn" title="Daftarkan pelanggan baru">
+                    <button type="button" id="custAddBtn" class="pes-cust-add-btn" title="Daftarkan pelanggan baru" aria-label="Tambah pelanggan" aria-expanded="false" aria-controls="custNewForm">
                         <i class="fa-solid fa-user-plus"></i>
                     </button>
                 </div>
@@ -77,7 +77,7 @@
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
-                <div id="custNewForm" class="pes-cust-new">
+                <div id="custNewForm" class="pes-cust-new" style="display:none;">
                     <span class="pes-cust-new-label">Pelanggan baru <span class="pes-wajib">wajib diisi</span></span>
                     <input type="text" id="custNama" class="pes-input" placeholder="Nama pelanggan" autocomplete="off">
                     <input type="text" id="custNoWa" class="pes-input" placeholder="No. WhatsApp" inputmode="numeric" maxlength="12" autocomplete="off" style="margin-bottom:0;">
@@ -89,34 +89,64 @@
             </div>
 
             <div class="pes-section">
-                <span class="pes-section-label">Tipe Pesanan</span>
-                <div class="pes-toggle-row">
-                    <button type="button" class="pes-toggle-btn active pes-tipe-btn" data-tipe="dine_in">
-                        <i class="fa-solid fa-utensils"></i> Makan di Tempat
-                    </button>
-                    <button type="button" class="pes-toggle-btn pes-tipe-btn" data-tipe="takeaway">
-                        <i class="fa-solid fa-bag-shopping"></i> Bawa Pulang
-                    </button>
-                </div>
-            </div>
-
-            <div class="pes-section">
                 <span class="pes-section-label">Item Pesanan</span>
                 <div class="pes-cart-list" id="cartList">
                     <div class="pes-cart-empty">Belum ada item dipesan.</div>
                 </div>
             </div>
 
-            <div class="pes-section">
-                <span class="pes-section-label">Diskon Transaksi</span>
-                <p class="pes-diskon-note">Diskon berlaku untuk semua pelanggan tanpa syarat loyalty.</p>
-                <button type="button" class="pes-diskon-preset pes-diskon-gmaps" data-persen="20">Rating Google Maps</button>
-                <div class="pes-diskon-presets">
-                    <button type="button" class="pes-diskon-preset" data-persen="10">10%</button>
-                    <button type="button" class="pes-diskon-preset" data-persen="20">20%</button>
-                    <button type="button" class="pes-diskon-preset" data-persen="30">30%</button>
+            <div class="pes-section pes-order-choice-section">
+                <span class="pes-section-label">Tipe Pesanan</span>
+                <div class="pes-tipe-segment" role="group" aria-label="Tipe pesanan">
+                    <button type="button" class="pes-tipe-btn active" data-tipe="dine_in" aria-pressed="true">
+                        <svg class="pes-choice-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v6M4.5 3v4.5A2.5 2.5 0 0 0 7 10a2.5 2.5 0 0 0 2.5-2.5V3M7 10v11M16 3v18M16 3c2.2 2.1 3.2 4.6 3.2 7.2H16"/></svg><span>Makan di Tempat</span>
+                    </button>
+                    <button type="button" class="pes-tipe-btn" data-tipe="takeaway" aria-pressed="false">
+                        <svg class="pes-choice-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Bawa Pulang</span>
+                    </button>
                 </div>
-                <button type="button" class="pes-diskon-terapkan-btn" id="diskonTerapkanBtn">Terapkan Diskon</button>
+            </div>
+
+            <div class="pes-section pes-payment-choice-section">
+                <span class="pes-section-label">Metode Pembayaran</span>
+                <div class="pes-payment-methods" role="group" aria-label="Metode pembayaran">
+                    <button type="button" class="pes-payment-method pes-metode-btn active" data-metode="cash" aria-pressed="true">
+                        <svg class="pes-choice-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9a2 2 0 0 0 2-2M18 15a2 2 0 0 0-2 2"/></svg><span>Tunai</span>
+                    </button>
+                    <button type="button" class="pes-payment-method pes-metode-btn" data-metode="qris" aria-pressed="false">
+                        <svg class="pes-choice-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M6 6h1M17 6h1M6 17h1M14 14h3v3h-3zM19 14v2M14 19h2M18 18h3v3h-3z"/></svg><span>QRIS</span>
+                    </button>
+                </div>
+                <div class="pes-payment-cash" id="paymentCashPanel">
+                    <label class="pes-payment-label" for="uangDiterima">Uang diterima</label>
+                    <input class="pes-payment-input" id="uangDiterima" type="number" min="0" step="1000" inputmode="numeric" placeholder="Masukkan nominal">
+                    <div class="pes-payment-quick">
+                        <button type="button" data-nominal="exact">Uang pas</button>
+                        <button type="button" data-nominal="20000">20.000</button>
+                        <button type="button" data-nominal="50000">50.000</button>
+                        <button type="button" data-nominal="100000">100.000</button>
+                    </div>
+                    <div class="pes-payment-change"><span>Kembalian</span><strong id="paymentChange">Rp 0</strong></div>
+                </div>
+                <div class="pes-payment-qris" id="paymentQrisPanel" hidden>
+                    <img class="pes-qris-image" id="paymentQrisImage" alt="Barcode QRIS toko" hidden>
+                    <span id="paymentQrisUnavailable" hidden>QRIS toko belum diunggah.</span>
+                    <strong id="paymentQrisTotal">Rp 0</strong>
+                    <span>Menunggu pembayaran…</span>
+                </div>
+            </div>
+
+            <div class="pes-section">
+                <button type="button" class="pes-diskon-toggle" id="diskonToggle" aria-expanded="false" aria-controls="diskonOptions">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    <span>Tambah diskon</span>
+                </button>
+                <div class="pes-diskon-options" id="diskonOptions" hidden>
+                    <button type="button" class="pes-diskon-preset pes-diskon-gmaps" data-persen="20" data-diskon-key="gmaps">Rating Google Maps</button>
+                    <button type="button" class="pes-diskon-preset" data-persen="10" data-diskon-key="10">10%</button>
+                    <button type="button" class="pes-diskon-preset" data-persen="20" data-diskon-key="20">20%</button>
+                    <button type="button" class="pes-diskon-preset" data-persen="30" data-diskon-key="30">30%</button>
+                </div>
             </div>
 
             <div class="pes-section">
@@ -131,18 +161,6 @@
                 <div class="pes-summary-row total">
                     <span>Total</span>
                     <span id="ringkasanTotal">Rp 0</span>
-                </div>
-            </div>
-
-            <div class="pes-section">
-                <span class="pes-section-label">Metode Pembayaran</span>
-                <div class="pes-toggle-row">
-                    <button type="button" class="pes-toggle-btn pes-metode-btn" data-metode="cash">
-                        <i class="fa-solid fa-money-bill-1"></i> Tunai
-                    </button>
-                    <button type="button" class="pes-toggle-btn pes-metode-btn" data-metode="qris">
-                        <i class="fa-solid fa-qrcode"></i> QRIS
-                    </button>
                 </div>
             </div>
 

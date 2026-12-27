@@ -6,7 +6,7 @@
 }
 
 .sidebar{
-    width:270px;
+    width:240px;
     background:var(--soya-green-100);
     padding:30px 24px;
     display:flex;

@@ -27,9 +27,9 @@
     let activeKategori = ''; 
     let currentTransaksi = null; 
     let tipePesanan = 'dine_in'; 
-    let metodeBayar = null; 
+    let metodeBayar = 'cash';
     let selectedCustomer = null; 
-    let selectedDiskonPersen = null; 
+    let selectedDiskonKey = null;
 
     // ==================================================================
     // LOAD DATA AWAL
@@ -238,6 +238,7 @@
             if (!nama || !noWa) {
                 document.getElementById('custFoundCard').style.display = 'none';
                 document.getElementById('custNewForm').style.display = 'block';
+                document.getElementById('custAddBtn').setAttribute('aria-expanded', 'true');
 
                 // Kolom yang kurang ditandai langsung di tempatnya. Pita error
                 // di puncak halaman berada jauh dari isiannya, dan di layar
@@ -348,6 +349,7 @@
 
     function tampilkanPelangganKetemu(c) {
         document.getElementById('custNewForm').style.display = 'none';
+        document.getElementById('custAddBtn').setAttribute('aria-expanded', 'false');
         document.getElementById('custFoundCard').style.display = 'flex';
         document.getElementById('custFoundNama').textContent = c.nama;
         document.getElementById('custFoundMeta').textContent = `${c.no_wa} · ${c.poin} poin`;
@@ -357,13 +359,15 @@
         selectedCustomer = null;
         document.getElementById('custFoundCard').style.display = 'none';
         document.getElementById('custNewForm').style.display = 'block';
+        document.getElementById('custAddBtn').setAttribute('aria-expanded', 'true');
         document.getElementById('custNoWa').value = noWa || '';
         document.getElementById('custNama').value = '';
     }
 
     function tampilkanFormKosong() {
         document.getElementById('custFoundCard').style.display = 'none';
-        document.getElementById('custNewForm').style.display = 'block';
+        document.getElementById('custNewForm').style.display = 'none';
+        document.getElementById('custAddBtn').setAttribute('aria-expanded', 'false');
     }
 
     function bersihkanHasil() {
@@ -395,6 +399,13 @@
     async function cariPelanggan() {
         const kata = document.getElementById('custSearch').value.trim();
 
+        if (kata) {
+            selectedCustomer = null;
+            document.getElementById('custFoundCard').style.display = 'none';
+            document.getElementById('custNewForm').style.display = 'none';
+            document.getElementById('custAddBtn').setAttribute('aria-expanded', 'false');
+        }
+
         if (!kata) {
             selectedCustomer = null;
             bersihkanHasil();
@@ -421,7 +432,6 @@
 
             if (daftar.length === 0) {
                 bersihkanHasil();
-                tampilkanFormBaru(sebagaiNomor ? kata : '');
                 return;
             }
 
@@ -442,7 +452,9 @@
 
     document.getElementById('custSearch').addEventListener('input', debounce(cariPelanggan, 500));
     document.getElementById('custAddBtn').addEventListener('click', function () {
-        tampilkanFormBaru(document.getElementById('custSearch').value.trim());
+        const search = document.getElementById('custSearch').value.trim();
+        const phone = search && !/[a-z]/i.test(search) ? search : '';
+        tampilkanFormBaru(phone);
     });
 
     document.getElementById('custNoWa').addEventListener('input', function () {
@@ -576,6 +588,30 @@
         }
     }
 
+    async function ubahQtyItem(itemId, perubahan) {
+        if (!currentTransaksi) return;
+        const item = currentTransaksi.items.find(i => Number(i.id) === Number(itemId));
+        if (!item || item.is_reward) return;
+        const qty = Number(item.qty) + perubahan;
+        try {
+            const res = qty <= 0
+                ? await fetch(`${API_BASE}/transaksi/${currentTransaksi.id}/items/${item.id}`, fetchOptions({ method: 'DELETE' }))
+                : await fetch(`${API_BASE}/transaksi/${currentTransaksi.id}/items/${item.id}`, fetchOptions({
+                    method: 'PATCH',
+                    body: JSON.stringify({ qty }),
+                }));
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || 'Gagal mengubah jumlah item.');
+            }
+            currentTransaksi = (await res.json()).data;
+            renderCart();
+            renderMenuGrid();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
     // ==================================================================
     // RENDER CART & RINGKASAN
     // ==================================================================
@@ -596,6 +632,9 @@
                         <div class="ci-harga">${i.qty} x ${rupiah(i.harga_satuan)} = ${rupiah(i.subtotal)}</div>
                     </div>
                     <div class="ci-actions">
+                        ${i.is_reward ? '' : `<button type="button" class="ci-qty-btn" data-item-id="${i.id}" data-delta="-1" aria-label="Kurangi jumlah">−</button>
+                        <span class="ci-qty-value">${i.qty}</span>
+                        <button type="button" class="ci-qty-btn" data-item-id="${i.id}" data-delta="1" aria-label="Tambah jumlah">+</button>`}
                         <button class="ci-remove" data-item-id="${i.id}" title="Hapus"><i class="fa-regular fa-trash-can"></i></button>
                     </div>
                 </div>`;
@@ -603,6 +642,9 @@
 
             list.querySelectorAll('.ci-remove').forEach(function (btn) {
                 btn.addEventListener('click', () => hapusItem(parseInt(btn.dataset.itemId, 10)));
+            });
+            list.querySelectorAll('.ci-qty-btn').forEach(function (btn) {
+                btn.addEventListener('click', () => ubahQtyItem(parseInt(btn.dataset.itemId, 10), parseInt(btn.dataset.delta, 10)));
             });
         }
 
@@ -618,12 +660,18 @@
         document.getElementById('ringkasanSubtotal').textContent = rupiah(subtotal);
         document.getElementById('ringkasanDiskon').textContent = '- ' + rupiah(diskonNilai);
         document.getElementById('ringkasanTotal').textContent = rupiah(total);
+        document.getElementById('paymentQrisTotal').textContent = rupiah(total);
+        updatePaymentState();
     }
 
     function updateBayarButtonState() {
         const btn = document.getElementById('bayarBtn');
         const adaItem = currentTransaksi && currentTransaksi.items.length > 0;
-        btn.disabled = !(adaItem && metodeBayar);
+        const received = Number(document.getElementById('uangDiterima').value || 0);
+        btn.disabled = !adaItem || (metodeBayar === 'cash' && received < Number(currentTransaksi.total || 0));
+        document.querySelectorAll('.pes-diskon-preset').forEach(button => {
+            button.disabled = !adaItem;
+        });
     }
 
     // ==================================================================
@@ -632,8 +680,11 @@
     document.querySelectorAll('.pes-tipe-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
             tipePesanan = btn.dataset.tipe;
-            document.querySelectorAll('.pes-tipe-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            document.querySelectorAll('.pes-tipe-btn').forEach(b => {
+                const active = b === btn;
+                b.classList.toggle('active', active);
+                b.setAttribute('aria-pressed', String(active));
+            });
         });
     });
 
@@ -641,7 +692,10 @@
     // DISKON
     // ==================================================================
     async function terapkanDiskon(tipe, nilai) {
-        if (!currentTransaksi) return showError('Tambahkan item dulu sebelum menerapkan diskon.');
+        if (!currentTransaksi) {
+            showError('Tambahkan item dulu sebelum menerapkan diskon.');
+            return false;
+        }
 
         try {
             const res = await fetch(`${API_BASE}/transaksi/${currentTransaksi.id}/diskon`, fetchOptions({
@@ -655,47 +709,93 @@
             const json = await res.json();
             currentTransaksi = json.data;
             renderCart();
-            showSuccess('Diskon diterapkan.');
+            showSuccess(nilai > 0 ? 'Diskon diterapkan.' : 'Diskon dihapus.');
+            return true;
         } catch (err) {
             showError(err.message);
+            return false;
         }
     }
 
+    const diskonToggle = document.getElementById('diskonToggle');
+    const diskonOptions = document.getElementById('diskonOptions');
+    diskonToggle.addEventListener('click', function () {
+        const buka = this.getAttribute('aria-expanded') !== 'true';
+        this.setAttribute('aria-expanded', String(buka));
+        diskonOptions.hidden = !buka;
+    });
+
     document.querySelectorAll('.pes-diskon-preset').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            document.querySelectorAll('.pes-diskon-preset').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            selectedDiskonPersen = parseInt(btn.dataset.persen, 10);
-        });
-    });
+        btn.addEventListener('click', async function () {
+            const key = btn.dataset.diskonKey;
+            const batal = selectedDiskonKey === key;
+            const persen = batal ? 0 : parseInt(btn.dataset.persen, 10);
+            if (!await terapkanDiskon('custom_persen', persen)) return;
 
-    document.getElementById('diskonTerapkanBtn').addEventListener('click', function () {
-        if (selectedDiskonPersen === null) return showError('Pilih diskon dulu sebelum menerapkan.');
-        terapkanDiskon('custom_persen', selectedDiskonPersen);
-    });
-
-    // ==================================================================
-    // METODE PEMBAYARAN
-    // ==================================================================
-    document.querySelectorAll('.pes-metode-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            metodeBayar = btn.dataset.metode;
-            document.querySelectorAll('.pes-metode-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            updateBayarButtonState();
+            selectedDiskonKey = batal ? null : key;
+            document.querySelectorAll('.pes-diskon-preset').forEach(b => {
+                b.classList.toggle('active', !batal && b === btn);
+            });
         });
     });
 
     // ==================================================================
-    // BAYAR
+    // PEMBAYARAN
     // ==================================================================
-    document.getElementById('bayarBtn').addEventListener('click', async function () {
-        if (!currentTransaksi || !metodeBayar) return;
+    const bayarBtn = document.getElementById('bayarBtn');
+    const uangDiterima = document.getElementById('uangDiterima');
+    const paymentQrisImage = document.getElementById('paymentQrisImage');
+    const paymentQrisUnavailable = document.getElementById('paymentQrisUnavailable');
 
-        const btn = this;
-        btn.disabled = true;
-        btn.textContent = 'Memproses...';
+    async function muatBarcodeQris() {
+        try {
+            const res = await fetch(`${API_BASE}/pengaturan/toko`, fetchOptions());
+            if (!res.ok) throw new Error('QRIS toko tidak tersedia.');
+            const json = await res.json();
+            const url = json.data && json.data.qris_url;
+            if (!url) throw new Error('QRIS toko belum diunggah.');
+            paymentQrisImage.src = url;
+            paymentQrisImage.hidden = false;
+            paymentQrisUnavailable.hidden = true;
+        } catch (err) {
+            paymentQrisImage.removeAttribute('src');
+            paymentQrisImage.hidden = true;
+            paymentQrisUnavailable.hidden = false;
+        }
+    }
 
+    paymentQrisImage.addEventListener('error', function () {
+        paymentQrisImage.hidden = true;
+        paymentQrisUnavailable.hidden = false;
+    });
+    muatBarcodeQris();
+
+    function updatePaymentState() {
+        const total = Number(currentTransaksi ? currentTransaksi.total : 0);
+        const received = Number(uangDiterima.value || 0);
+        document.getElementById('paymentQrisTotal').textContent = rupiah(total);
+        document.getElementById('paymentChange').textContent = rupiah(Math.max(0, received - total));
+        document.getElementById('paymentCashPanel').hidden = metodeBayar !== 'cash';
+        document.getElementById('paymentQrisPanel').hidden = metodeBayar !== 'qris';
+        updateBayarButtonState();
+    }
+
+    function pilihMetodePembayaran(metode) {
+        metodeBayar = metode;
+        document.querySelectorAll('.pes-metode-btn').forEach(function (btn) {
+            const active = btn.dataset.metode === metode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+        updatePaymentState();
+    }
+
+    bayarBtn.addEventListener('click', async function () {
+        if (!currentTransaksi || !currentTransaksi.items.length || !metodeBayar) return;
+        if (metodeBayar === 'cash' && Number(uangDiterima.value || 0) < Number(currentTransaksi.total || 0)) return;
+
+        bayarBtn.disabled = true;
+        bayarBtn.textContent = 'Memproses...';
         try {
             const res = await fetch(`${API_BASE}/transaksi/${currentTransaksi.id}/bayar`, fetchOptions({
                 method: 'POST',
@@ -705,17 +805,28 @@
                 const err = await res.json().catch(() => ({}));
                 throw new Error(err.message || 'Gagal memproses pembayaran.');
             }
-
             const json = await res.json();
             showSuccess(`Pembayaran berhasil, ${json.data.kode_pesanan} (${rupiah(json.data.total)}).`);
             resetPesananBaru();
         } catch (err) {
             showError(err.message);
         } finally {
-            btn.disabled = false;
-            btn.textContent = 'Bayar Sekarang';
+            bayarBtn.textContent = 'Bayar Sekarang';
+            updatePaymentState();
         }
     });
+    document.querySelectorAll('.pes-metode-btn').forEach(btn => {
+        btn.addEventListener('click', () => pilihMetodePembayaran(btn.dataset.metode));
+    });
+    uangDiterima.addEventListener('input', updatePaymentState);
+    document.querySelectorAll('[data-nominal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const total = Number(currentTransaksi ? currentTransaksi.total : 0);
+            uangDiterima.value = btn.dataset.nominal === 'exact' ? total : Number(btn.dataset.nominal);
+            updatePaymentState();
+        });
+    });
+    updatePaymentState();
 
     // ==================================================================
     // BATALKAN PESANAN
@@ -733,12 +844,20 @@
 
     function resetPesananBaru() {
         currentTransaksi = null;
-        metodeBayar = null;
-        selectedDiskonPersen = null;
-        document.querySelectorAll('.pes-metode-btn').forEach(b => b.classList.remove('active'));
+        metodeBayar = 'cash';
+        uangDiterima.value = '';
+        selectedDiskonKey = null;
+        diskonOptions.hidden = true;
+        diskonToggle.setAttribute('aria-expanded', 'false');
+        document.querySelectorAll('.pes-metode-btn').forEach(b => {
+            const active = b.dataset.metode === 'cash';
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
+        });
         document.querySelectorAll('.pes-diskon-preset').forEach(b => b.classList.remove('active'));
         unlockCustomerFields();
         renderCart();
+        updatePaymentState();
         renderMenuGrid();
         loadPesananMasuk();
     }
@@ -921,10 +1040,13 @@
         }
 
         currentTransaksi = trx;
-        metodeBayar = trx.metode_bayar || null;
+        metodeBayar = trx.metode_bayar || 'cash';
         document.querySelectorAll('.pes-metode-btn').forEach(function (b) {
-            b.classList.toggle('active', metodeBayar !== null && b.dataset.metode === metodeBayar);
+            const active = b.dataset.metode === metodeBayar;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', String(active));
         });
+        uangDiterima.value = '';
 
         if (trx.customer) {
             selectedCustomer = { nama: trx.customer.nama, no_wa: trx.customer.no_wa, poin: 0 };

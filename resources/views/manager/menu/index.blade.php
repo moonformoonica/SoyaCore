@@ -9,12 +9,12 @@
 
 @section('content')
 
-<div class="transaction-page">
+<div class="page-container transaction-page">
 
-    <div class="menu-header-row">
+    <div class="menu-header-row page-heading-row">
 
         <div class="menu-header">
-            <h1>Menu</h1>
+            <h1 class="page-title">Menu</h1>
             <p>Kelola daftar menu dan harga jual</p>
         </div>
 

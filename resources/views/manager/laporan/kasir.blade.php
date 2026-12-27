@@ -3,15 +3,15 @@
 @section('title', 'Laporan Kasir')
 
 @push('styles')
-@vite('resources/css/manager/laporan/kasir.css')
+@vite(['resources/css/manager/transaksi.css', 'resources/css/manager/laporan/kasir.css'])
 @endpush
 
 @section('content')
-<div class="transaction-page">
+<div class="page-container transaction-page">
 
-    <div class="page-header">
-        <div>
-            <h1>Laporan Kasir</h1>
+    <div class="page-header page-heading-row">
+        <div class="page-title-block">
+            <h1 class="page-title">Laporan Kasir</h1>
             <p>Perbandingan kinerja antar akun kasir, <span id="lkPeriode">memuat…</span></p>
         </div>
 
