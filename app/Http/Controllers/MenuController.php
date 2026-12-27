@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Cache;
 
 class MenuController extends Controller
 {
-    public const KATALOG_CACHE_KEY = 'katalog_publik_v1';
+    public const KATALOG_CACHE_KEY = 'katalog_publik_v2';
 
     /**
      * Katalog publik SoyaScan.
@@ -29,6 +29,8 @@ class MenuController extends Controller
                 'menu' => fn ($q) => $q->where('is_active', true)->orderBy('nama'),
             ])->orderBy('nama')->get();
 
+            // Simpan sebagai array polos (`->all()`), bukan Collection:
+            // config/cache.php memakai `'serializable_classes' => false`.
             return [
                 'kategori' => $kategori
                     ->filter(fn ($k) => $k->menu->isNotEmpty())
@@ -49,8 +51,8 @@ class MenuController extends Controller
                             'bisa_pilih_sugar' => OpsiMinuman::bisaPilihSugar($m->ukuran),
                             'bisa_pilih_ice' => OpsiMinuman::bisaPilihIce($m->ukuran),
                             'pemanis' => OpsiMinuman::keteranganPemanis($m->rasa),
-                        ])->values(),
-                    ]),
+                        ])->values()->all(),
+                    ])->all(),
                 'meta' => [
                     'opsi_sugar' => OpsiMinuman::daftarSugar(),
                     'opsi_ice' => OpsiMinuman::daftarIce(),
