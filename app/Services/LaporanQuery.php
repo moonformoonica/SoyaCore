@@ -68,8 +68,16 @@ class LaporanQuery
      */
     public function resolveWindow(?string $start, ?string $end): array
     {
-        $start ??= LaporanTransaksi::min('tanggal');
-        $end ??= LaporanTransaksi::max('tanggal');
+        if ($start === null && $end === null) {
+            $batas = LaporanTransaksi::query()
+                ->selectRaw('MIN(tanggal) as min_tgl, MAX(tanggal) as max_tgl')
+                ->first();
+            $start = $batas?->min_tgl;
+            $end = $batas?->max_tgl;
+        } else {
+            $start ??= LaporanTransaksi::min('tanggal');
+            $end ??= LaporanTransaksi::max('tanggal');
+        }
 
         $start = $start ? Carbon::parse($start)->toDateString() : null;
         $end = $end ? Carbon::parse($end)->toDateString() : null;
@@ -87,21 +95,22 @@ class LaporanQuery
      */
     public function ringkasan(?string $start, ?string $end): array
     {
-        $base = $this->base($start, $end);
+        $agregat = $this->base($start, $end)
+            ->selectRaw(
+                'COUNT(*) as total_transaksi, COALESCE(SUM(total), 0) as total_revenue, COALESCE(SUM(qty), 0) as total_qty, COALESCE(SUM(poin_loyalty), 0) as total_poin, COUNT(DISTINCT nama_pelanggan) as pelanggan_unik'
+            )
+            ->first();
 
-        $totalRevenue = (int) $base->clone()->sum('total');
-        $totalTransaksi = (int) $base->clone()->count();
-        $totalQty = (int) $base->clone()->sum('qty');
-        $totalPoin = (int) $base->clone()->sum('poin_loyalty');
-        $pelangganUnik = (int) $base->clone()->distinct()->count('nama_pelanggan');
+        $totalRevenue = (int) ($agregat?->total_revenue ?? 0);
+        $totalTransaksi = (int) ($agregat?->total_transaksi ?? 0);
 
         return [
             'total_revenue' => $totalRevenue,
             'total_transaksi' => $totalTransaksi,
-            'total_qty' => $totalQty,
+            'total_qty' => (int) ($agregat?->total_qty ?? 0),
             'rata_rata_transaksi' => $totalTransaksi > 0 ? (int) round($totalRevenue / $totalTransaksi) : 0,
-            'total_poin' => $totalPoin,
-            'pelanggan_unik' => $pelangganUnik,
+            'total_poin' => (int) ($agregat?->total_poin ?? 0),
+            'pelanggan_unik' => (int) ($agregat?->pelanggan_unik ?? 0),
         ];
     }
 

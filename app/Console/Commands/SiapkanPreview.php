@@ -57,12 +57,30 @@ class SiapkanPreview extends Command
         // seolah tidak terjadi.
         $this->call('config:clear');
 
+        // Saat preview lewat tunnel, `public/hot` (dari `npm run dev`) memaksa
+        // Blade memuat CSS/JS dari `http://[::1]:5173`, yang gagal di perangkat
+        // lain dan diblokir sebagai mixed content di browser HTTPS.
+        $hot = public_path('hot');
+        $hotDihapus = false;
+        if (! $this->option('pulihkan') && is_file($hot)) {
+            @unlink($hot);
+            $hotDihapus = true;
+        }
+
         $this->newLine();
         $this->line("  APP_URL      = <fg=green>{$dasar}</>");
         $this->line("  SOYASCAN_URL = <fg=green>{$dasar}/scan</>");
+        if ($hotDihapus) {
+            $this->line('  public/hot   = <fg=yellow>dihapus (pakai hasil npm run build)</>');
+        }
         $this->newLine();
 
         if (! $this->option('pulihkan')) {
+            if (! is_file(public_path('build/manifest.json'))) {
+                $this->warn('  public/build/manifest.json belum ada. Jalankan `npm run build` sebelum membuka tunnel.');
+                $this->newLine();
+            }
+            $this->warn('  Jangan jalankan `npm run dev` selama sesi ngrok (pakai `npm run build`).');
             $this->warn('  Jangan lupa `php artisan preview:url --pulihkan` setelah selesai,');
             $this->warn('  supaya QR menu tidak ikut mencetak alamat tunnel yang sudah mati.');
             $this->newLine();

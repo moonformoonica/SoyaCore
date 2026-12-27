@@ -1,0 +1,19 @@
+## Audit: resources/js + resources/views
+### Ringkasan
+Halaman Blade umumnya memakai layout terpisah untuk SoyaScan dan aplikasi internal, sementara JS memakai fetch dan membatasi tabel dashboard panjang. Risiko paling besar adalah stored XSS: sejumlah renderer memasukkan nama pelanggan, menu, dan catatan dari API ke `innerHTML` tanpa escaping; input tersebut dapat dikontrol melalui endpoint publik atau panel manager. Beberapa tampilan lain sudah memakai `textContent` atau escaping, tetapi belum konsisten.
+### Temuan
+| # | File:baris | Dimensi | Keparahan | Temuan | Dampak | Saran perbaikan |
+|---|-----------|---------|-----------|--------|--------|-----------------|
+| 1 | `resources/js/kasir/pesanan.js:186-201,375-380,883-901`; `resources/js/manager/transaksi.js:204-235,576-590,707-724` | Keamanan | Tinggi | Renderer menu, hasil cari pelanggan, antrean transaksi, detail item, dan modal koreksi menyisipkan nilai API langsung ke template HTML. Nama customer dapat dikirim publik lewat `POST /api/order` (`app/Http/Requests/StoreOrderRequest.php:26-27`); nama menu dibuat/diubah manager (`app/Http/Requests/StoreMenuRequest.php:21-25`); catatan item juga input kasir. | Payload HTML/JS tersimpan lalu dieksekusi pada browser kasir saat daftar/menu/customer/transaksi dibuka, memungkinkan pencurian token atau aksi API atas nama akun kasir. | Escape semua nilai teks dan atribut sebelum membentuk markup atau buat elemen DOM lalu isi `textContent`. Contoh diff: `-<div class="cr-nama">${c.nama}</div>` → `+<div class="cr-nama">${escapeHtml(c.nama)}</div>`. |
+| 2 | `resources/js/scan/index.js:182-194`; `resources/js/manager/laporan/index.js:180-190,207-220`; `resources/js/dashboard/index.js:337-345,374-384` | Keamanan | Tinggi | SoyaScan merender nama/kategori menu dari API ke `innerHTML`, sedangkan laporan/dashboard merender nama pelanggan/platform dari data laporan langsung. Nama produk dapat diubah manager; nama historis juga berasal dari CSV yang diimpor. | XSS tersimpan dapat berjalan di browser publik SoyaScan atau sesi manager yang membuka dashboard. Pada SoyaScan, payload memengaruhi pelanggan yang membuka halaman menu. | Gunakan `textContent`/node DOM untuk nilai teks; jika template string dipertahankan, escape seluruh teks dan atribut (`alt`, `aria-label`, `class`, `data-*`). Contoh diff: `-<div>${r.nama_pelanggan}</div>` → `+<div>${escapeHtml(r.nama_pelanggan)}</div>`. |
+### Yang sudah baik
+- Sebagian penulisan ke halaman memakai `textContent`, termasuk detail customer pada halaman manager (`resources/js/manager/transaksi.js:563-575`).
+- `resources/js/manager/loyalty.js` menyediakan `escapeHtml` dan memakainya pada label katalog serta nama customer/riwayat (`resources/js/manager/loyalty.js:110-118,243-293,695-699,963-967`).
+- Form upload QRIS memakai `FormData` dan UI memberi pratinjau; batas MIME/ukuran tetap ditegakkan backend (`resources/js/pengaturan/index.js:335-365`, `app/Http/Requests/UploadQrisRequest.php:17-25`).
+- Layout Blade menggunakan `@vite` dan output Blade biasa; tidak ditemukan echo Blade `{!! !!}` pada view yang diperiksa (`resources/views/layouts/app.blade.php:14-22`, `resources/views/scan/index.blade.php:1-16`).
+- Tabel RFM/Switch dan loyalty dashboard membatasi render halaman di browser hingga 200 baris atau memakai pagination lokal (`resources/js/manager/laporan/index.js:180-207`, `resources/js/dashboard/index.js:364-405`).
+### Tes yang kurang
+- Belum tampak tes browser/DOM yang mengirim nama customer/menu berisi `<img onerror=...>` lalu memastikan tampil sebagai teks pada SoyaScan, kasir, transaksi, dan laporan.
+- Belum tampak tes untuk input CSV historis berisi karakter HTML yang tampil aman pada tabel RFM/Switch.
+### Pertanyaan untuk Monica
+- Apakah nama customer dan produk boleh mengandung markup literal untuk kebutuhan operasional? Bila tidak, escaping tetap perlu di output; validasi input saja tidak cukup untuk mencegah stored XSS.

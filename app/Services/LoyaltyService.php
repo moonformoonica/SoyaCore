@@ -182,24 +182,45 @@ class LoyaltyService
      */
     public function batalkanRedeem(Transaksi $transaksi): Transaksi
     {
-        // Sesudah dibayar, pembatalannya bukan urusan endpoint ini lagi:
-        // poin earn sudah diberikan dan laporan sudah diproyeksikan, jadi
-        // jalurnya lewat pembatalan/koreksi pesanan yang mencatat dokumennya.
-        $this->transaksiService->pastikanPending($transaksi);
-
-        if ($transaksi->kode_redeem === null) {
-            throw new ApiException(
-                'transaksi_tanpa_redeem',
-                'Transaksi ini tidak sedang memakai redeem poin, tidak ada yang perlu dibatalkan.',
-                422,
-            );
-        }
-
         DB::transaction(function () use ($transaksi) {
+            $transaksi = Transaksi::query()->findOrFail($transaksi->getKey());
+
+            // Sesudah dibayar, pembatalannya bukan urusan endpoint ini lagi:
+            // poin earn sudah diberikan dan laporan sudah diproyeksikan, jadi
+            // jalurnya lewat pembatalan/koreksi pesanan yang mencatat dokumennya.
+            $this->transaksiService->pastikanPending($transaksi);
+
+            if ($transaksi->kode_redeem === null) {
+                throw new ApiException(
+                    'transaksi_tanpa_redeem',
+                    'Transaksi ini tidak sedang memakai redeem poin, tidak ada yang perlu dibatalkan.',
+                    422,
+                );
+            }
+
+            $poin = (int) $transaksi->poin_ditukar;
+            $loyalty = $transaksi->customer_id !== null && $poin > 0
+                ? $this->loyaltyTerkunci($transaksi->customer_id)
+                : null;
+
+            $transaksi = Transaksi::query()
+                ->lockForUpdate()
+                ->findOrFail($transaksi->getKey());
+
+            $this->transaksiService->pastikanPending($transaksi);
+
+            if ($transaksi->kode_redeem === null) {
+                throw new ApiException(
+                    'transaksi_tanpa_redeem',
+                    'Transaksi ini tidak sedang memakai redeem poin, tidak ada yang perlu dibatalkan.',
+                    422,
+                );
+            }
+
             $poin = (int) $transaksi->poin_ditukar;
 
             if ($transaksi->customer_id !== null && $poin > 0) {
-                $loyalty = $this->loyaltyTerkunci($transaksi->customer_id);
+                $loyalty ??= $this->loyaltyTerkunci($transaksi->customer_id);
                 $loyalty->poin += $poin;
                 $loyalty->poin_kedaluwarsa_pada = now()->addMonths(Loyalty::BULAN_KEDALUWARSA);
                 $loyalty->save();

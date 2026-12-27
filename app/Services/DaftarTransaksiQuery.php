@@ -40,9 +40,13 @@ class DaftarTransaksiQuery
      */
     public function ringkasan(Builder $base): array
     {
+        $agregat = $base->clone()
+            ->selectRaw('COUNT(*) as jumlah_transaksi, COALESCE(SUM(total), 0) as total_omzet')
+            ->first();
+
         return [
-            'jumlah_transaksi' => (int) $base->clone()->count(),
-            'total_omzet' => (int) $base->clone()->sum('total'),
+            'jumlah_transaksi' => (int) ($agregat?->jumlah_transaksi ?? 0),
+            'total_omzet' => (int) ($agregat?->total_omzet ?? 0),
             'total_qty' => (int) DetailTransaksi::query()
                 ->whereIn('transaksi_id', $base->clone()->select('transaksi.id'))
                 ->sum('qty'),

@@ -27,9 +27,8 @@ class OrderService
         $items = $this->validasiItems($data['items'] ?? []);
 
         return DB::transaction(function () use ($data, $noWa, $items) {
-            // Upsert customer by nomor WA ternormalisasi; nama di-update ke
-            // nilai terbaru yang dikirim.
-            $customer = Customer::updateOrCreate(
+            // Self-order publik hanya boleh membuat customer untuk nomor baru.
+            $customer = Customer::firstOrCreate(
                 ['no_wa' => $noWa],
                 ['nama' => $data['nama']],
             );
