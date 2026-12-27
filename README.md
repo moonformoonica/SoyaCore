@@ -79,20 +79,6 @@ Impor ulang data CSV historis (Juni–Juli 2026). Lihat
 > **WIB**, jadi tanggal penjualan tidak pernah ikut zona server. Jangan memakai
 > `whereDate()` pada kolom datetime, pakai helper itu.
 
-## Dokumentasi
-
-| Dokumen                                                              | Isi                                                 |
-| -------------------------------------------------------------------- | --------------------------------------------------- |
-| [`docs/kontrak-api-v1.md`](docs/kontrak-api-v1.md)                   | Kontrak self-order SoyaScan (locked)                |
-| [`docs/kontrak-api-kasir-v1-draft.md`](docs/kontrak-api-kasir-v1-draft.md) | Endpoint internal kasir                        |
-| [`docs/kontrak-dashboard-v1.md`](docs/kontrak-dashboard-v1.md)       | Endpoint dashboard & laporan                        |
-| [`docs/prompt-revisi-frontend-ghefira.md`](docs/prompt-revisi-frontend-ghefira.md) | **Brief kerja frontend** (urutan blok A–J) |
-| [`docs/revisi-frontend-v13.md`](docs/revisi-frontend-v13.md)         | Rincian payload per perubahan frontend v1.3          |
-| [`docs/laporan-kasir.md`](docs/laporan-kasir.md)                     | Atribusi per akun kasir, laporan & export per kasir |
-| [`docs/pembatalan-pesanan.md`](docs/pembatalan-pesanan.md)           | Pembatalan/koreksi pesanan (bukan refund)           |
-| [`docs/pengaturan-loyalty.md`](docs/pengaturan-loyalty.md)           | Rate poin & katalog redeem                          |
-| [`docs/pengaturan-profil-toko.md`](docs/pengaturan-profil-toko.md)   | Profil akun & info toko                             |
-
 ## Test
 
 ```bash
