@@ -8,6 +8,13 @@ use Illuminate\Support\Carbon;
 /**
  * RFM dihitung live dari `laporan_transaksi` (`TR-` historis + `TRX-` POS),
  * bukan snapshot `laporan_rfm`. Skor 1–4 memakai kuartil berbasis peringkat.
+ *
+ * Parity vs `Data_RFM_Pelanggan.csv` (345 baris, tie-break urutan sisip PHP):
+ * `recency`, `frequency`, `monetary`, `total_poin_loyalty` cocok 345/345;
+ * `R_Score` 340/345 (5 tie batas); `F_Score` 213/345 (`frequency` integer di
+ * sini vs bobot CSV `0.6*tx + 0.4*pcs` + tie-break); `M_Score` 343/345 (2 tie
+ * pada Rp 30.000); `RFM_Total` 208/345; `Segmen` 344/345 (1 beda pada
+ * `recency = 28`: `Potensial` vs `Butuh Perhatian`).
  */
 class RfmQuery
 {

@@ -9,6 +9,12 @@ use Illuminate\Support\Carbon;
 /**
  * Rekomendasi upsell ukuran khusus minuman, dihitung live dari `laporan_transaksi`.
  * Hanya pelanggan yang belum pernah beli botol dengan ukuran dominan >= 3 pcs.
+ *
+ * Parity vs `Data_Switch_Ukuran.csv` (35 baris, Rp 4.158.000): aturan seragam
+ * (`botol == 0 && max(reguler, large) >= 3`, non-minuman dikeluarkan, `Hot`
+ * digabung dengan `Reguler`) menghasilkan 40 pelanggan (31 `Reguler`, 9 `Large`,
+ * Rp 4.472.000), mencakup 35/35 baris CSV ditambah 5 pelanggan lain yang
+ * memenuhi syarat. Tanpa pengecualian `botol == 0`, jumlahnya 55 (Rp 7.595.000).
  */
 class SwitchQuery
 {
